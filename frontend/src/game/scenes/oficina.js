@@ -31,13 +31,13 @@ export const oficina = defineScene({
   decor: [
     decor("wall.window_cold", 40, 90), decor("wall.window_cold", 584, 90),
     decor("prop.vent", 300, 20), decor("prop.poster", 470, 200),
-    decor("prop.server_rack", 520, 110, 8, 8),
+    decor("prop.server_rack", 520, 110, 32, 32),
   ],
   props: [
-    prop("terminal-mora", 150, 176, 46, 36, "prop.terminal", [
+    prop("terminal-mora", 150, 176, 46, 36, "prop.mora_desk", [
       examine("terminal-mora", "En la pantalla: «Redactar informe: [resolver automáticamente]». Mora dejó el cursor parpadeando."),
-    ]),
-    prop("cajon-mapa", 330, 186, 30, 24, "prop.box", [
+    ], { draw: "frame" }),
+    prop("cajon-mapa", 329, 194, 32, 16, "prop.drawer", [
       {
         id: "tomar-mapa",
         label: "Tomar el mapa de Ramiro",
@@ -50,8 +50,8 @@ export const oficina = defineScene({
       examine("cajon-vacio", "Un cajón vacío con olor a naftalina.", {
         when: { type: "not", condition: { type: "npc", id: "ramiro", key: "conversations", min: 1 } },
       }),
-    ]),
-    prop("archivo-oficina", 500, 300, 40, 40, "prop.locker", [
+    ], { draw: "frame" }),
+    prop("archivo-oficina", 504, 292, 32, 48, "prop.archive_cabinet", [
       {
         id: "tomar-registro-oficina",
         label: "Buscar el registro",
@@ -62,11 +62,11 @@ export const oficina = defineScene({
         once: true,
       },
       examine("archivo-oficina-cerrado", "Cajones cerrados. Mora dice que la clave cambia sola cada hora."),
-    ]),
+    ], { draw: "frame" }),
     prop("puerta-salida", 286, 344, 54, 32, "prop.door_tech", [
       goTo("salir-oficina", "Volver al Mostrador", "patio", 390, 160, "Salís al Mostrador. El aire afuera se siente más limpio y más frío."),
-    ]),
-    softProp("silla-mora", 220, 210, 20, 20, "prop.chair", []),
+    ], { draw: "wide", slice: [7, 7] }),
+    softProp("silla-mora", 220, 210, 20, 20, "prop.chair", [], { draw: "frame" }),
   ],
   npcs: [
     {

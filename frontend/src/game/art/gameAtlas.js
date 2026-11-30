@@ -87,6 +87,31 @@ export function drawTiled(ctx, name, x, y, width, height) {
   }
 }
 
+// Dibuja un objeto ancho sin repetirlo en vertical: los bordes izquierdo y
+// derecho quedan fijos y el centro se repite en horizontal. Sirve para
+// mostradores, bancos y consolas largas.
+export function drawWide(ctx, name, x, y, width, height, slice = []) {
+  const info = GAME_ART[name];
+  if (!image || !info) {
+    drawFrame(ctx, name, x, y, width, height);
+    return false;
+  }
+  const [left = 8, right = 8] = slice;
+  const sx = info.col * TILE;
+  const sy = info.row * TILE;
+  const srcW = info.w;
+  const srcH = info.h;
+  const midSrcW = Math.max(1, srcW - left - right);
+  const midW = Math.max(0, width - left - right);
+  if (left > 0) ctx.drawImage(image, sx, sy, left, srcH, x, y, left, height);
+  if (right > 0) ctx.drawImage(image, sx + srcW - right, sy, right, srcH, x + width - right, y, right, height);
+  for (let dx = 0; dx < midW; dx += midSrcW) {
+    const part = Math.min(midSrcW, midW - dx);
+    ctx.drawImage(image, sx + left, sy, part, srcH, x + left + dx, y, part, height);
+  }
+  return true;
+}
+
 export function drawCentered(ctx, name, cx, cy, scale = 1) {
   const { w, h } = frameSize(name);
   drawFrame(ctx, name, Math.round(cx - (w * scale) / 2), Math.round(cy - (h * scale) / 2), w * scale, h * scale);

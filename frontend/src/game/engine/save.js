@@ -60,12 +60,17 @@ export const DEFAULT_SETTINGS = {
 };
 
 export function loadSettings() {
+  // Si el sistema pide menos movimiento, la sacudida arranca apagada. El
+  // jugador todavía puede prenderla desde Configuración.
+  const reduce = typeof window !== "undefined"
+    && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const base = { ...DEFAULT_SETTINGS, ...(reduce ? { screenShake: false } : {}) };
   const store = storage();
-  if (!store) return { ...DEFAULT_SETTINGS };
+  if (!store) return base;
   try {
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(store.getItem(SETTINGS_KEY) ?? "{}") };
+    return { ...base, ...JSON.parse(store.getItem(SETTINGS_KEY) ?? "{}") };
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return base;
   }
 }
 

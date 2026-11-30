@@ -14,7 +14,9 @@ export function createRun() {
     discovered: new Set(),
     revealed: new Set(),
     actions: new Set(),
-    items: new Map(),
+    // La historia arranca con la factura en el bolsillo: el objeto tiene que
+    // existir desde el principio para que el jugador pueda revisarlo.
+    items: new Map([["factura", 1]]),
     commands: new Set([
       "ayuda", "estado", "analizar", "hablar", "esperar", "proteger", "usar",
     ]),

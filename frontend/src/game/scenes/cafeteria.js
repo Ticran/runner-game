@@ -34,10 +34,10 @@ export const cafeteria = defineScene({
     decor("prop.pipe", 300, 26),
   ],
   props: [
-    prop("mostrador", 96, 124, 268, 34, "prop.table", [
+    prop("mostrador", 96, 124, 268, 34, "prop.counter", [
       examine("mostrador", "Tazas, cucharas y una máquina de café que hace ruido antes de arrancar. Iris la llama «la vieja»."),
-    ], { interaction: { radius: 64 } }),
-    prop("diarios", 132, 168, 26, 24, "prop.box", [
+    ], { interaction: { radius: 64 }, draw: "wide", slice: [12, 12] }),
+    prop("diarios", 132, 168, 26, 24, "prop.newspapers", [
       {
         id: "leer-diarios",
         label: "Leer los diarios viejos",
@@ -48,15 +48,15 @@ export const cafeteria = defineScene({
           { type: "relationship", id: "iris", delta: 1 },
         ],
       },
-    ]),
-    prop("mesa-1", 420, 190, 46, 22, "prop.table", [
+    ], { draw: "frame" }),
+    prop("mesa-1", 420, 190, 46, 22, "prop.cafe_table", [
       examine("mesa-cafe", "Una taza fría y un cuaderno abierto. Alguien se fue sin terminar la frase."),
-    ]),
-    prop("silla-1", 430, 226, 20, 20, "prop.chair", [], { solid: false }),
+    ], { draw: "frame" }),
+    prop("silla-1", 430, 226, 20, 20, "prop.chair", [], { solid: false, draw: "frame" }),
     prop("puerta-salida", 286, 344, 54, 32, "prop.door_wood", [
       goTo("salir-cafe", "Volver a la Cota Vieja", "barrio", 386, 210, "Salís a la Cota Vieja. La luz de la farola todavía duda."),
-    ]),
-    softProp("cartelito", 470, 300, 16, 16, "prop.poster", [
+    ], { draw: "wide", slice: [7, 7] }),
+    softProp("cartelito", 470, 300, 16, 16, "prop.handwritten_note", [
       examine("cartel-cafe", "«Si el sistema te dice qué pedir, pedí otra cosa.» Lo escribió a mano."),
     ]),
   ],

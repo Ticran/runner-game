@@ -12,6 +12,7 @@ export const CHAPTERS = [
       "Tu agente elige la ruta, la música y hasta la hora de cargar la tarjeta.",
       "Vivís en la Cota Vieja, donde nada se rompe. Eso es lo raro.",
     ],
+    hint: "Tenés la factura en el inventario: abrila con I (o ☰ en el celular) y revisala.",
   },
   {
     id: 2,
@@ -127,7 +128,7 @@ export function endingParagraphs(run) {
   if (has(run, "eco_origen")) {
     lines.push("ECHO no era una copia: era la parte de la red que todavía escuchaba. Por eso te costó apagarlo.");
   }
-  if (has(run, "nora_escuchada")) {
+  if (has(run, "nora-escuchada")) {
     lines.push("NORA sigue saludando a la gente de la Cota Vieja. Ahora, cuando nadie responde, espera en silencio.");
   }
   if (relation(run, "sofia") > 0) {

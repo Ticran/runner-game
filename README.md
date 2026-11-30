@@ -71,7 +71,7 @@ reales de la partida, no con texto fijo.
 
 - **Misiones:** principales y secundarias con pasos declarativos, recompensas y seguimiento en el diario (`J`).
 - **Inventario:** pistas, credenciales y herramientas. Algunos objetos son reutilizables (`factura`, `cuaderno`, `mapa`); la batería es consumible en combate.
-- **Registro:** secretos y rarezas descubiertas al examinar objetos, hablar y resolver encuentros.
+- **Registro:** secretos y rarezas descubiertas al examinar objetos, hablar y resolver encuentros. Cada hallazgo tiene nombre y descripción propios (`game/content/discoveries.js`); nunca se muestran ids internos.
 - **Guardado:** una ranura en `localStorage` (`sin-sugerencias/save/v2`). `P` abre guardado/carga; desde la pantalla inicial se puede continuar.
 - **Diálogos:** paginación y typewriter; las consecuencias se encolan y se muestran antes de abrir decisiones o combates.
 - **Terminal de combate:** híbrido de turnos y presión temporal. Cada comando válido produce una respuesta, abre un patrón telegrafiado y obliga a cambiar de fila con `WASD`.
@@ -101,8 +101,8 @@ frontend/src/
   game/GameCanvas.jsx      bucle: input, estado, transiciones y render
   game/engine/             estado, condiciones, efectos, diálogos, NPCs,
                            interacciones, decisiones, combate, parser y guardado
-  game/content/            commands, items, quests, decisions, encounters,
-                           story y escenarios
+  game/content/            commands, discoveries, items, quests, decisions,
+                           encounters, story y piezas de escena
   game/scenes/             barrio, cafeteria, patio, oficina, avenida, núcleo
   game/render/             HUD, mundo, terminal de combate, overlays
   game/art/                atlas original y primitivas de dibujo
@@ -117,8 +117,15 @@ solo canvas para exploración, combate y overlays; React solo administra la
 sesión y las pantallas de título/final.
 
 El atlas es arte procedural original generado por `tools/generate_game_art.py`
-(512×512, 153 frames, 262 celdas). Si la imagen no carga, el juego cae a bloques
-de color para no quedar en blanco.
+(512×512, 158 frames, 394 celdas usadas). Cada entidad elige cómo se dibuja:
+
+- `tile` (por defecto): repite el frame de 16×16; se usa en suelos, paredes y texturas.
+- `frame`: estira un frame al rectángulo de la entidad; se usa en objetos únicos (puertas, cabinas, muebles).
+- `wide`: mantiene fijos los bordes y repite el centro en horizontal (`slice: [izq, der]`); se usa en mostradores, bancos y consolas largas.
+
+Si la imagen no carga, el juego cae a bloques de color para no quedar en blanco.
+Para cambiar el arte, editá el generador y volvé a ejecutarlo: nunca edites el PNG
+a mano. El generador reescribe el atlas y su metadata (`gameArt.js` / `gameArt.json`).
 
 ## Verificación
 
@@ -127,12 +134,18 @@ Desde `frontend/`:
 ```bash
 npm run lint
 npm run build
-node /tmp/opencode/verify-sin-sugerencias.mjs
-node /tmp/opencode/cdp-sin-sugerencias.mjs   # requiere preview en 4174 + Chrome en 9222
 ```
 
-La verificación Node valida contenido, frames del atlas, parser, guardado y
-tres recorridos completos hasta los tres finales. El smoke test CDP verifica
-arranque, movimiento, diario, guardado y carga en navegador.
+La suite de regresión de navegador vive fuera del repo, en `/tmp/opencode/`
+(scripts `cdp-*.mjs`). Requieren `npm run preview` en `4173` y un
+Chromium/Brave con `--remote-debugging-port=9222`. Cada script recarga la
+página por su cuenta y verifica arranque, movimiento, menús, decisiones,
+combate y layout táctil.
+
+Atajos de QA (no forman parte de la experiencia del jugador):
+
+- `?scene=patio` abre directamente un escenario.
+- `?combat=<id>` abre directamente un encuentro.
+- `1` / `2` cambian de escenario durante la partida.
 
 No hay commits automáticos: el dueño realiza commits y pushes manualmente.

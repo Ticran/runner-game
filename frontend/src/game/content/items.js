@@ -94,6 +94,7 @@ export const ITEMS = {
       effects: [{ type: "heal", amount: 5 }],
     },
     combat: true,
+    combatOnly: true,
   },
   semilla: {
     id: "semilla",
@@ -117,6 +118,10 @@ export function inventoryList(run) {
 export function useItem(run, id, ctx) {
   const definition = ITEMS[id];
   if (!definition || (run.items.get(id) ?? 0) <= 0 || !definition.use) return false;
+  if (!ctx?.combat && definition.combatOnly) {
+    ctx?.pending?.messages?.push("Eso solo sirve en combate. Guardalo para cuando haga falta.");
+    return false;
+  }
   if (ctx?.combat && !definition.combat) {
     ctx.pending.messages.push("Acá no podés usar eso. Guardalo para después.");
     return false;

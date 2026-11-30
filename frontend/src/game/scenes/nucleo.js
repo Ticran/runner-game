@@ -44,7 +44,7 @@ export const nucleo = defineScene({
     decor("prop.vent", 300, 90), decor("prop.vent", 480, 90),
   ],
   props: [
-    prop("consola-nucleo", 346, 320, 108, 54, "prop.console", [
+    prop("consola-nucleo", 346, 320, 108, 54, "prop.core_console", [
       fight("conectar-nucleo", "Escribir la última línea", "nucleo-ia", "La interfaz muestra una sola línea en blanco. El cursor espera.", {
         type: "not",
         condition: { type: "flag", key: "fin_resuelto" },
@@ -52,16 +52,16 @@ export const nucleo = defineScene({
       examine("consola-cerrada", "La conexión ya está cerrada. La línea en blanco sigue ahí, esperando a alguien más.", {
         when: { type: "flag", key: "fin_resuelto" },
       }),
-    ], { interaction: { radius: 86 } }),
-    prop("pedestal", 372, 230, 56, 60, "prop.pedestal", [
+    ], { interaction: { radius: 86 }, draw: "wide", slice: [10, 10] }),
+    prop("pedestal", 376, 236, 48, 48, "prop.pedestal_big", [
       examine("pedestal", "No hay servidor, ni cable, ni máquina. Solo un sitio donde la red se mira a sí misma."),
-    ], { solid: false }),
-    prop("panel-izquierdo", 180, 240, 34, 54, "prop.terminal", [
+    ], { solid: false, draw: "frame" }),
+    prop("panel-izquierdo", 180, 240, 34, 54, "prop.wall_panel", [
       examine("panel-izq", "«Decisiones delegadas: 8.412.931». Ninguna con nombre propio."),
-    ]),
-    prop("panel-derecho", 586, 240, 34, 54, "prop.terminal", [
+    ], { draw: "frame" }),
+    prop("panel-derecho", 586, 240, 34, 54, "prop.wall_panel", [
       examine("panel-der", "«Usuarios que preguntaron hoy: 1». La cifra no se actualiza."),
-    ]),
+    ], { draw: "frame" }),
     softProp("eco-memoria", 510, 440, 16, 16, "prop.hologram", [
       examine("eco-memoria", "Un rastro de ECHO parpadea en la esquina. Repite una palabra que no viene de ningún archivo: «Gracias».", {
         when: { type: "discovered", id: "eco_origen" },

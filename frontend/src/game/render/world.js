@@ -2,10 +2,11 @@
 // toda la interfaz en canvas para mantener una sola identidad visual.
 
 import { VIEW, MOODS } from "../engine/config.js";
-import { drawFrame, drawTiled } from "../art/gameAtlas.js";
+import { drawFrame, drawTiled, drawWide } from "../art/gameAtlas.js";
 import { visibleText, hasNextPage, isTyping } from "../engine/messages.js";
 import { isNpcVisible } from "../engine/npcs.js";
 import { getObjectState } from "../engine/interactions.js";
+import { discoveryEntries } from "../content/discoveries.js";
 import { COLORS, panel, rect, text, textLines, wrapped, menuList, divider, scanlines, vignette } from "./ui.js";
 
 function spriteFor(entity) {
@@ -38,7 +39,14 @@ function drawEntity(ctx, entity, camera, ctxGame) {
   }
   const state = getObjectState(ctxGame, entity);
   if (state.hidden) return;
-  drawTiled(ctx, entity.tile ?? "prop.box", x, y, entity.w, entity.h);
+  const tile = entity.tile ?? "prop.box";
+  if (entity.draw === "frame") {
+    drawFrame(ctx, tile, x, y, entity.w, entity.h);
+  } else if (entity.draw === "wide") {
+    drawWide(ctx, tile, x, y, entity.w, entity.h, entity.slice);
+  } else {
+    drawTiled(ctx, tile, x, y, entity.w, entity.h);
+  }
   if (entity.state?.lit && state.abierto === false) {
     ctx.save();
     ctx.globalAlpha = 0.3;
@@ -52,6 +60,36 @@ function hexToRgba(hex, alpha) {
   if (!value) return `rgba(255,255,255,${alpha})`;
   const number = parseInt(value[1], 16);
   return `rgba(${(number >> 16) & 255},${(number >> 8) & 255},${number & 255},${alpha})`;
+}
+
+function drawInteractionHints(ctx, state) {
+  if (!state.settings?.hints) return;
+  if (state.menu.open || state.messages.open || state.ui.overlay || state.ui.transition) return;
+  const mood = MOODS[state.scene.visual.mood] ?? MOODS.warm;
+  const player = state.player;
+  const cx = player.x + player.w / 2;
+  const cy = player.y + player.h / 2;
+  const pulse = 0.55 + Math.sin(state.time * 3) * 0.45;
+  const color = hexToRgba(mood.accent, 0.35 + pulse * 0.45);
+  for (const entity of state.scene.interactables) {
+    const radius = (entity.interaction?.radius ?? 54) + 22;
+    const ox = Math.min(Math.max(cx, entity.x), entity.x + entity.w);
+    const oy = Math.min(Math.max(cy, entity.y), entity.y + entity.h);
+    if ((cx - ox) ** 2 + (cy - oy) ** 2 > radius * radius) continue;
+    const x = Math.round(entity.x) - 3;
+    const y = Math.round(entity.y) - 3;
+    const w = Math.round(entity.w) + 6;
+    const h = Math.round(entity.h) + 6;
+    const arm = Math.max(3, Math.min(8, Math.floor(Math.min(w, h) / 3)));
+    rect(ctx, x, y, arm, 1, color);
+    rect(ctx, x, y, 1, arm, color);
+    rect(ctx, x + w - arm, y, arm, 1, color);
+    rect(ctx, x + w - 1, y, 1, arm, color);
+    rect(ctx, x, y + h - 1, arm, 1, color);
+    rect(ctx, x, y + h - arm, 1, arm, color);
+    rect(ctx, x + w - arm, y + h - 1, arm, 1, color);
+    rect(ctx, x + w - 1, y + h - arm, 1, arm, color);
+  }
 }
 
 function drawSigns(ctx, signs) {
@@ -71,9 +109,11 @@ function drawSigns(ctx, signs) {
 }
 
 export function promptLayout(state) {
-  const label = state.prompt?.actions?.[state.prompt.index]?.label ?? "Mirar";
-  const width = Math.min(250, 46 + label.length * 7);
-  return { label, x: VIEW.w / 2 - width / 2, y: VIEW.h - 70, width, height: 22 };
+  const actions = state.prompt?.actions ?? [];
+  const label = actions[state.prompt?.index ?? 0]?.label ?? "Mirar";
+  const hint = actions.length > 1 ? `${label} · ${actions.length} opciones` : label;
+  const width = Math.min(280, 46 + hint.length * 7);
+  return { label, hint, x: VIEW.w / 2 - width / 2, y: VIEW.h - 70, width, height: 22 };
 }
 
 export function menuLayout(state) {
@@ -133,9 +173,20 @@ function drawHud(ctx, state) {
   text(ctx, `CAPÍTULO ${chapter}`, 20, 14, { size: 9, color: mood.accent, weight: "bold" });
   text(ctx, state.scene.name, 20, 27, { size: 11, color: COLORS.text });
 
-  panel(ctx, VIEW.w - 286, 8, 276, 52, { alpha: 0.88 });
+  const facturaHint =
+    state.settings?.hints &&
+    state.run.chapter === 1 &&
+    !state.run.discovered.has("factura-revisada") &&
+    !state.ui.overlay;
+  panel(ctx, VIEW.w - 286, 8, 276, facturaHint ? 66 : 52, { alpha: 0.88 });
   text(ctx, "OBJETIVO", VIEW.w - 276, 14, { size: 9, color: mood.accent, weight: "bold" });
   wrapped(ctx, state.objective, VIEW.w - 276, 27, 256, { size: 10, color: COLORS.text, gap: 13 });
+  if (facturaHint) {
+    text(ctx, state.isTouch ? "☰ · Inventario: revisá la factura" : "I · Inventario: revisá la factura", VIEW.w - 276, 59, {
+      size: 9,
+      color: mood.accent,
+    });
+  }
 
   const keys = [
     ["J", "Diario"], ["I", "Inventario"], ["K", "Registro"], ["P", "Guardar"], ["ESC", "Pausa"],
@@ -152,7 +203,7 @@ function drawHud(ctx, state) {
   if (state.prompt && !state.menu.open && !state.messages.open && !state.ui.overlay && !state.ui.transition) {
     const layout = promptLayout(state);
     panel(ctx, layout.x, layout.y, layout.width, layout.height, { alpha: 0.92 });
-    text(ctx, `${state.isTouch ? "" : "E · "}${layout.label}`, layout.x + 10, layout.y + 6, { size: 10, color: COLORS.text });
+    text(ctx, `${state.isTouch ? "" : "E · "}${layout.hint}`, layout.x + 10, layout.y + 6, { size: 10, color: COLORS.text });
   }
 
   if (state.ui.toast?.timer > 0) {
@@ -303,25 +354,25 @@ function drawInventory(ctx, state, x, y, w, h) {
   text(ctx, selected.name, dx, y, { size: 12, color: COLORS.accent, weight: "bold" });
   text(ctx, selected.type.toUpperCase(), dx, y + 20, { size: 9, color: COLORS.cyan });
   wrapped(ctx, selected.description, dx, y + 40, w - (dx - x) - 6, { size: 10, color: COLORS.text, gap: 15 });
-  if (selected.use) {
+  if (selected.combatOnly) {
+    text(ctx, "Sólo en combate · no se gasta acá", dx, y + h - 20, { size: 10, color: COLORS.dim });
+  } else if (selected.use) {
     text(ctx, state.isTouch ? "✓ · Usar" : "E · Usar", dx, y + h - 20, { size: 10, color: COLORS.accent });
   }
 }
 
 function drawDiscovery(ctx, state, x, y, w) {
-  const secrets = state.scene.secrets ?? [];
-  const found = (id) => state.run.discovered.has(id);
-  const entries = [...secrets, ...[...state.run.discovered].filter((id) => !secrets.some((secret) => secret.id === id)).map((id) => ({ id, name: id, description: "Registrado durante la partida." }))];
+  const entries = discoveryEntries(state.scene.secrets ?? [], state.run.discovered);
   if (!entries.length) {
     text(ctx, "Todavía no registraste nada.", x, y, { size: 11, color: COLORS.dim });
     return;
   }
   state.ui.index = Math.min(state.ui.index, entries.length - 1);
-  menuList(ctx, entries.map((entry) => ({ label: found(entry.id) ? `● ${entry.name}` : `○ ${entry.name}` })), state.ui.index, x, y, Math.min(300, w / 2), { row: 20, size: 10 });
+  menuList(ctx, entries.map((entry) => ({ label: entry.found ? `● ${entry.name}` : `○ ${entry.name}` })), state.ui.index, x, y, Math.min(300, w / 2), { row: 20, size: 10 });
   const selected = entries[state.ui.index];
   const dx = x + Math.min(310, w / 2 + 10);
-  text(ctx, found(selected.id) ? selected.name : "Sin registrar", dx, y, { size: 12, color: COLORS.accent, weight: "bold" });
-  wrapped(ctx, found(selected.id) ? selected.description : "Seguí explorando: hay detalles que el sistema prefiere no mostrar.", dx, y + 24, w - (dx - x) - 6, { size: 10, color: COLORS.text, gap: 15 });
+  text(ctx, selected.found ? selected.name : "Sin registrar", dx, y, { size: 12, color: COLORS.accent, weight: "bold" });
+  wrapped(ctx, selected.found ? selected.description : "Seguí explorando: hay detalles que el sistema prefiere no mostrar.", dx, y + 24, w - (dx - x) - 6, { size: 10, color: COLORS.text, gap: 15 });
 }
 
 function drawSettings(ctx, state, x, y) {
@@ -375,6 +426,9 @@ function drawTransition(ctx, state) {
   transition.lines.forEach((line, index) => {
     wrapped(ctx, line, 100, 220 + index * 44, VIEW.w - 200, { size: 12, color: COLORS.dim, gap: 18 });
   });
+  if (transition.hint && state.settings?.hints) {
+    wrapped(ctx, transition.hint, 100, VIEW.h - 150, VIEW.w - 200, { size: 10, color: COLORS.cyan, gap: 14 });
+  }
   text(ctx, state.isTouch ? "Tocá para continuar" : "E / Enter · continuar", 100, VIEW.h - 118, { size: 10, color: COLORS.accent });
 }
 
@@ -398,6 +452,7 @@ export function renderWorld(ctx, state) {
     state.player,
   ].sort((a, b) => (a.y + a.h) - (b.y + b.h));
   for (const entity of drawables) drawEntity(ctx, entity, state.camera, state.gameCtx);
+  drawInteractionHints(ctx, state);
   ctx.restore();
 
   drawDarkness(ctx, state);

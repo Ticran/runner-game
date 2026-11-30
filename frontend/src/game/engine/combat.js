@@ -6,7 +6,7 @@ import { COMBAT } from "./config.js";
 import { applyEffects } from "./effects.js";
 import { clamp } from "./movement.js";
 import { openMessages } from "./messages.js";
-import { parseCommand } from "./terminal.js";
+import { parseCommand, commandHelp } from "./terminal.js";
 
 const LANES = ["top", "mid", "bottom"];
 
@@ -193,7 +193,7 @@ export function submitCommand(runtime, input, ctx) {
     return parsed;
   }
   if (parsed.command.id === "ayuda") {
-    log(runtime, "·", "Comandos: " + [...ctx.run.commands].sort().join(", "));
+    for (const line of commandHelp(ctx.run, ctx)) log(runtime, "·", line);
     runtime.buffer = "";
     return parsed;
   }
@@ -294,6 +294,7 @@ export function updateCombat(runtime, dt, ctx, messages, input = { dx: 0, dy: 0 
     for (const item of runtime.encounter.hints ?? []) {
       if (!item.when || (typeof item.when === "function" ? item.when(ctx) : false)) log(runtime, "·", item.text);
     }
+    log(runtime, "·", "Escribí «ayuda» para ver la sintaxis y «estado» para tu integridad.");
     runtime.phase = "command";
     runtime.phaseTime = 0;
     return;
@@ -324,10 +325,4 @@ export function updateCombat(runtime, dt, ctx, messages, input = { dx: 0, dy: 0 
   if (runtime.phase === "outcome") {
     runtime.readyToFinish = true;
   }
-}
-
-export function availableActions(runtime, ctx) {
-  const full = combatContext(runtime, ctx);
-  return runtime.encounter.actions.filter((action) =>
-    (!action.when || (typeof action.when === "function" ? action.when(full) : false)));
 }

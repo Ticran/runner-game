@@ -786,6 +786,13 @@ button {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .screen-button,
+  .setting-options button {
+    transition: none;
+  }
+}
+
 @media (orientation: portrait) {
   .game-shell.is-touch .rotate-hint {
     position: fixed;

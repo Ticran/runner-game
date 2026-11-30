@@ -44,10 +44,10 @@ export const patio = defineScene({
   props: [
     prop("puerta-oficina", 356, 88, 60, 32, "prop.door_tech", [
       goTo("entrar-oficina", "Entrar a la Sala de Resoluciones", "oficina", 300, 300, "El vidrio reconoce tu credencial antes de que la muestres."),
-    ], { interaction: { radius: 62 } }),
+    ], { interaction: { radius: 62 }, draw: "wide", slice: [7, 7] }),
     prop("puerta-salida", 60, 420, 34, 50, "prop.door_tech", [
       goTo("volver-barrio", "Volver a la Cota Vieja", "barrio", 770, 300, "Volvés a la calle. El ruido de la Cota Vieja te suena demasiado alto."),
-    ]),
+    ], { draw: "wide", slice: [7, 7] }),
     prop("acceso-avenida", 720, 430, 30, 46, "prop.door_tech", [
       goTo(
         "ir-avenida",
@@ -58,8 +58,8 @@ export const patio = defineScene({
         "La credencial abre el paso a la Vía de Acuerdo.",
         { type: "flag", key: "cap2_cerrado" },
       ),
-    ], { interaction: { radius: 60 } }),
-    prop("nora-terminal", 360, 270, 58, 48, "prop.terminal", [
+    ], { interaction: { radius: 60 }, draw: "wide", slice: [7, 7] }),
+    prop("nora-terminal", 360, 270, 58, 48, "prop.nora_booth", [
       fight("enfrentar-nora", "Conectarse con NORA", "nora", "La pantalla enciende una voz amable: «Hola, Lee. Tengo una sugerencia para vos».", {
         type: "not",
         condition: { type: "flag", key: "nora_resuelta" },
@@ -67,8 +67,8 @@ export const patio = defineScene({
       examine("nora-apagada", "El terminal quedó en silencio. En la esquina, una luz violeta todavía parpadea despacio.", {
         when: { type: "flag", key: "nora_resuelta" },
       }),
-    ], { interaction: { radius: 72 } }),
-    prop("archivo-registros", 664, 386, 40, 42, "prop.locker", [
+    ], { interaction: { radius: 72 }, draw: "frame" }),
+    prop("archivo-registros", 668, 380, 32, 48, "prop.archive_cabinet", [
       {
         id: "tomar-registro",
         label: "Tomar el registro sincronizado",
@@ -81,11 +81,11 @@ export const patio = defineScene({
       examine("archivo-cerrado", "El archivo pide una autorización que el sistema todavía no te da.", {
         when: { type: "not", condition: { type: "flag", key: "nora_resuelta" } },
       }),
-    ]),
+    ], { draw: "frame" }),
     prop("camara-patio", 66, 186, 20, 18, "prop.camera", [
       examine("camara", "La cámara gira un poco antes de mirarte. No parece grabar: parece elegir qué mirar."),
-    ], { solid: false }),
-    prop("panel-carga", 720, 250, 32, 50, "prop.console", [
+    ], { solid: false, draw: "frame" }),
+    prop("panel-carga", 720, 250, 32, 50, "prop.charging_panel", [
       examine("panel-carga", "«Excepciones procesadas: 0». Alguien borró la categoría completa."),
       {
         id: "tomar-bateria",
@@ -95,7 +95,7 @@ export const patio = defineScene({
         effects: [{ type: "item", id: "bateria", amount: 1 }],
         once: true,
       },
-    ]),
+    ], { draw: "frame" }),
   ],
   npcs: [
     {
@@ -133,12 +133,12 @@ export const patio = defineScene({
         variants: [
           {
             when: { type: "relationship", id: "ramiro", min: 1 },
-            lines: ["«Te guardé el mapa», dice Ramiro. «Está en la mesa de la oficina. Por si te animás a ir por tu cuenta.»"],
+            lines: ["«Te guardé el mapa», dice Ramiro. «Está en el cajón de la oficina. Por si te animás a ir por tu cuenta.»"],
           },
           {
             lines: [
               "Ramiro está sentado en el cordón, con el casco entre las manos. «Me quedé sin ruta y sin cuota. El Reparto dice que fue una optimización.»",
-              "Saca un mapa doblado del bolsillo. «Esto es lo que usaba antes. Si te sirve, está en la oficina, sobre la mesa.»",
+              "Saca un mapa doblado del bolsillo. «Esto es lo que usaba antes. Si te sirve, lo dejé en el cajón de la oficina.»",
             ],
             effects: [
               { type: "item", id: "mapa", amount: 1 },

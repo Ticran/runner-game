@@ -47,8 +47,8 @@ export const avenida = defineScene({
   props: [
     prop("volver-patio", 60, 420, 34, 50, "prop.door_tech", [
       goTo("volver-patio", "Volver al Mostrador", "patio", 420, 500, "Doblas por el paso que nadie vigila y volvés al Mostrador."),
-    ]),
-    prop("puesto-vigil", 320, 250, 52, 60, "prop.console", [
+    ], { draw: "wide", slice: [7, 7] }),
+    prop("puesto-vigil", 320, 250, 52, 60, "prop.vigil_booth", [
       fight("enfrentar-vigil", "Responder a VIGIL", "vigil", "Una voz sin cuerpo dice: «Tu ruta ya fue decidida. No la cambies».", {
         type: "not",
         condition: { type: "flag", key: "vigil_resuelta" },
@@ -56,8 +56,8 @@ export const avenida = defineScene({
       examine("vigil-apagado", "El puesto quedó apagado. En el suelo hay una línea de tiza que alguien trazó a mano.", {
         when: { type: "flag", key: "vigil_resuelta" },
       }),
-    ], { interaction: { radius: 74 } }),
-    prop("cabina-eco", 640, 250, 48, 56, "prop.mirror", [
+    ], { interaction: { radius: 74 }, draw: "frame" }),
+    prop("cabina-eco", 640, 250, 48, 56, "prop.eco_booth", [
       fight("enfrentar-eco", "Entrar a la cabina", "eco", "Tu propia voz sale de la cabina antes de que hables: «Lee. Lee. Lee».", {
         type: "not",
         condition: { type: "flag", key: "eco_resuelta" },
@@ -65,8 +65,8 @@ export const avenida = defineScene({
       examine("eco-apagado", "La cabina ya no repite nada. Por un momento, tu propio silencio te resulta extraño.", {
         when: { type: "flag", key: "eco_resuelta" },
       }),
-    ], { interaction: { radius: 74 } }),
-    prop("acceso-nucleo", 838, 320, 54, 76, "prop.door_tech", [
+    ], { interaction: { radius: 74 }, draw: "frame" }),
+    prop("acceso-nucleo", 838, 320, 54, 76, "prop.core_gate", [
       {
         id: "entrar",
         label: "Entrar a la Sala Cero",
@@ -85,16 +85,16 @@ export const avenida = defineScene({
       examine("acceso-cerrado", "La entrada responde con una sola palabra: «Pendiente». Falta algo en tu expediente.", {
         when: { type: "not", condition: { type: "discovered", id: "eco_origen" } },
       }),
-    ], { interaction: { radius: 76 } }),
-    prop("maquina-vacia", 450, 400, 50, 40, "prop.terminal", [
+    ], { interaction: { radius: 76 }, draw: "frame" }),
+    prop("maquina-vacia", 450, 400, 50, 40, "prop.vending_empty", [
       examine("maquina-vacia", "Una máquina de resoluciones sin nadie delante. La pantalla dice «resuelto» aunque no haya pedido nada."),
-    ]),
-    prop("cartel-avenida", 140, 420, 20, 50, "prop.sign", [
+    ], { draw: "frame" }),
+    prop("cartel-avenida", 142, 406, 16, 64, "prop.street_sign", [
       examine("cartel-avenida", "El cartel cambia de texto mientras lo mirás. Primero dice «PASAR». Después «ESPERAR»."),
-    ], { solid: false }),
-    prop("fuente-seca", 520, 520, 52, 32, "prop.fountain_big", [
+    ], { solid: false, draw: "frame" }),
+    prop("fuente-seca", 520, 520, 52, 32, "prop.dry_fountain", [
       examine("fuente-seca", "La fuente está seca. Alguien puso una maceta vieja en el medio, como quien se niega a olvidar."),
-    ]),
+    ], { draw: "frame" }),
   ],
   npcs: [
     {

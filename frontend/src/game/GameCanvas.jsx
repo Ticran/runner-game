@@ -12,6 +12,7 @@ import { createNpcRuntimes, updateNpcs } from "./engine/npcs.js";
 import { applyEffects } from "./engine/effects.js";
 import { ensureQuestState, updateQuests, currentObjective, questLog, questRewards } from "./content/quests.js";
 import { getItem, inventoryList, useItem } from "./content/items.js";
+import { discoveryEntries } from "./content/discoveries.js";
 import { getChapter, resolveEnding } from "./content/story.js";
 import { getEncounter } from "./content/encounters.js";
 import { createCombatRuntime, updateCombat, submitCommand, appendTerminalKey } from "./engine/combat.js";
@@ -370,8 +371,8 @@ function moveOverlayIndex(state, delta) {
     return;
   }
   if (overlay === "discovery") {
-    const secrets = state.scene.secrets ?? [];
-    state.ui.index = (state.ui.index + delta + secrets.length) % Math.max(1, secrets.length);
+    const entries = discoveryEntries(state.scene.secrets ?? [], state.run.discovered);
+    state.ui.index = (state.ui.index + delta + entries.length) % Math.max(1, entries.length);
     return;
   }
   if (overlay === "settings") {
@@ -439,7 +440,17 @@ function handleKeyDown(event, state, keys, handlers) {
   }
   if (state.ui.overlay) {
     if (event.code === "Escape") {
-      applyOverlayAction(state, "close", handlers);
+      // En teclado, un submenú vuelve a la pausa; en táctil, ✕ cierra el
+      // submenú y devuelve al juego (los controles táctiles no tienen pausa).
+      if (["journal", "inventory", "discovery", "system", "settings", "help"].includes(state.ui.overlay)) {
+        if (state.isTouch) applyOverlayAction(state, "close", handlers);
+        else {
+          state.ui.overlay = "pause";
+          state.ui.index = 0;
+        }
+      } else {
+        applyOverlayAction(state, "close", handlers);
+      }
       return;
     }
     if (state.ui.overlay === "settings" && ["KeyA", "KeyD", "ArrowLeft", "ArrowRight"].includes(event.code)) {

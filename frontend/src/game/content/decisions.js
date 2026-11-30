@@ -13,7 +13,8 @@ export const DECISIONS = [
         label: "Guardarlo y volver a mirarlo",
         message: "Doblas el papel dos veces. La segunda carga sigue ahí, esperando una explicación.",
         effects: [
-          { type: "item", id: "factura", amount: 1 },
+          // Si la partida viene de un save viejo, revisar la factura la recupera.
+          { type: "conditional", when: { type: "not", condition: { type: "item", id: "factura" } }, then: [{ type: "item", id: "factura", amount: 1 }] },
           { type: "discover", id: "factura-revisada" },
           { type: "flag", key: "factura_guardada", value: true },
         ],
@@ -22,7 +23,8 @@ export const DECISIONS = [
         label: "Mostrárselo a Néstor",
         message: "Néstor lo mira sin entender. Después dice: «A ver, dejame pensar…» y se calla.",
         effects: [
-          { type: "item", id: "factura", amount: 1 },
+          // Si la partida viene de un save viejo, revisar la factura la recupera.
+          { type: "conditional", when: { type: "not", condition: { type: "item", id: "factura" } }, then: [{ type: "item", id: "factura", amount: 1 }] },
           { type: "discover", id: "factura-revisada" },
           { type: "flag", key: "factura_mostrada", value: true },
           { type: "relationship", id: "nestor", delta: 1 },
@@ -32,7 +34,8 @@ export const DECISIONS = [
         label: "Dejar que el agente lo resuelva",
         message: "El agente cancela el cargo en dos segundos. Te felicita por la paciencia.",
         effects: [
-          { type: "item", id: "factura", amount: 1 },
+          // Si la partida viene de un save viejo, revisar la factura la recupera.
+          { type: "conditional", when: { type: "not", condition: { type: "item", id: "factura" } }, then: [{ type: "item", id: "factura", amount: 1 }] },
           { type: "discover", id: "factura-revisada" },
           { type: "flag", key: "avisoOmitido", value: true },
           { type: "relationship", id: "nestor", delta: -1 },

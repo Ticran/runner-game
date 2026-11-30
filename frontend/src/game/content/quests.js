@@ -183,7 +183,9 @@ export function currentObjective(run) {
   ensureQuestState(run);
   const main = QUESTS.find((quest) => quest.type === "main" && run.quests[quest.id]?.status === "active");
   if (!main) return "La Cota Vieja espera una respuesta.";
-  const step = main.steps[Math.min(main.step ?? 0, main.steps.length - 1)];
+  // El paso vive en el estado de la partida, no en la definición de la misión.
+  const entry = run.quests[main.id];
+  const step = main.steps[Math.min(entry?.step ?? 0, main.steps.length - 1)];
   return step?.objective ?? main.title;
 }
 

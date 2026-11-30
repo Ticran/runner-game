@@ -50,23 +50,23 @@ export const barrio = defineScene({
   props: [
     prop("puerta-cafe", 368, 112, 36, 38, "prop.door_wood", [
       goTo("entrar-cafe", "Entrar al café", "cafeteria", 300, 300, "Empujás la puerta. Huele a café y a papel viejo."),
-    ], { interaction: { radius: 58 } }),
+    ], { interaction: { radius: 58 }, draw: "wide", slice: [7, 7] }),
     prop("puerta-depto", 846, 112, 34, 38, "prop.door_wood", [
       examine("depto", "Timbre sin nombre. Alguien dejó una nota: «El agente ya avisó». Nadie baja."),
-    ]),
-    prop("kiosco", 90, 236, 96, 60, "prop.shelf", [
+    ], { draw: "wide", slice: [7, 7] }),
+    prop("kiosco", 90, 236, 96, 60, "prop.kiosk", [
       examine("kiosco", "Revistas, encendedores y una balanza vieja. El agente de Néstor decide qué se expone."),
-    ], { interaction: { radius: 66 } }),
+    ], { interaction: { radius: 66 }, draw: "frame" }),
     prop("barril-kiosco", 64, 320, 22, 26, "prop.barrel", [
       {
         id: "revisar-barril",
-        label: "Revisar detrás del barril",
+        label: "Apoyar la factura en el barril",
         kind: "decision",
         decision: "factura",
-        message: "Entre el barril y el kiosco hay un comprobante arrugado.",
+        message: "Apoyás la factura sobre el barril para mirarla con otra luz. La segunda carga sigue ahí.",
       },
-    ]),
-    prop("poste-pegatina", 466, 220, 18, 62, "prop.sign", [
+    ], { draw: "frame" }),
+    prop("poste-pegatina", 466, 220, 18, 62, "prop.notice_pole", [
       {
         id: "leer-pegatina",
         label: "Leer la pegatina",
@@ -77,8 +77,8 @@ export const barrio = defineScene({
           { type: "item", id: "pegatina", amount: 1 },
         ],
       },
-    ]),
-    prop("panel-expedientes", 764, 250, 38, 58, "prop.terminal", [
+    ], { draw: "frame" }),
+    prop("panel-expedientes", 764, 250, 38, 58, "prop.public_panel", [
       {
         id: "leer-panel",
         label: "Leer la pantalla",
@@ -113,11 +113,11 @@ export const barrio = defineScene({
       examine("panel-cerrado", "La ranura espera una referencia. Sin factura ni pegatina, el panel no tiene nada que abrir.", {
         when: { type: "not", condition: { type: "discovered", id: "pegatina-leida" } },
       }),
-    ], { interaction: { radius: 62 } }),
+    ], { interaction: { radius: 62 }, draw: "frame" }),
     prop("banco-plaza", 520, 372, 76, 22, "prop.bench", [
       examine("banco", "Alguien rayó una frase en el banco: «No te acostumbres». La pintura es vieja."),
-    ]),
-    prop("farola-centro", 388, 290, 16, 52, "prop.lamp", [
+    ], { draw: "wide", slice: [6, 6] }),
+    prop("farola-centro", 388, 290, 16, 52, "prop.streetlamp", [
       {
         id: "mirar-farola",
         label: "Mirar la farola",
@@ -125,7 +125,7 @@ export const barrio = defineScene({
         message: "La luz parpadea medio segundo antes de encenderse. Como si alguien revisara primero si conviene.",
         effects: [{ type: "discover", id: "sombra-farola" }],
       },
-    ], { solid: false }),
+    ], { solid: false, draw: "frame" }),
   ],
   npcs: [
     {
@@ -153,7 +153,10 @@ export const barrio = defineScene({
               "Le mostrás la factura. Néstor la recorre con el dedo hasta la segunda carga.",
               "«Yo lo resolví sin mirar», dice. «Gracias por mirarlo por mí… creo.»",
             ],
-            effects: [{ type: "flag", key: "factura_mostrada", value: true }],
+            effects: [
+              { type: "flag", key: "factura_mostrada", value: true },
+              { type: "relationship", id: "nestor", delta: 1 },
+            ],
           },
           {
             lines: [
