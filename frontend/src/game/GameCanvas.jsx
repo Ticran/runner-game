@@ -17,9 +17,10 @@ import { getEncounter } from "./content/encounters.js";
 import { createCombatRuntime, updateCombat, submitCommand, appendTerminalKey } from "./engine/combat.js";
 import { saveGame, loadGame } from "./engine/save.js";
 import { getScene } from "./scenes/index.js";
-import { renderWorld } from "./render/world.js";
+import { renderWorld, menuLayout, promptLayout } from "./render/world.js";
 import { renderCombat } from "./render/combat.js";
 import { ensureArt } from "./art/gameAtlas.js";
+import TouchControls from "./TouchControls.jsx";
 import "./content/decisions.js";
 
 const MOVE_KEYS = {
@@ -31,7 +32,7 @@ const MOVE_KEYS = {
 const CONFIRM = new Set(["KeyE", "Enter", "Space"]);
 const PREVENT = new Set([...Object.keys(MOVE_KEYS), "KeyE", "Enter", "Space", "Tab", "Escape", "Backspace"]);
 
-function buildState(run, settings) {
+function buildState(run, settings, isTouch) {
   ensureQuestState(run);
   const scene = getScene(run.sceneId);
   const player = createPlayer({ ...scene.spawn, ...run.player });
@@ -77,6 +78,7 @@ function buildState(run, settings) {
     time: 0,
     endingSent: false,
     darkCanvas: null,
+    isTouch: Boolean(isTouch),
   };
 
   if (!run.flags[`entry:${scene.id}`]) {
@@ -88,6 +90,62 @@ function buildState(run, settings) {
     state.ui.transition = { ...chapter, timer: 0 };
   }
   return state;
+}
+
+function sanitizeCommand(value) {
+  return String(value ?? "").replace(/[^a-zA-Z0-9? ]/g, "").slice(0, 32);
+}
+
+function deriveUiMode(state, active) {
+  if (!active) return "idle";
+  if (state.ui.transition) return "transition";
+  if (state.combat) {
+    if (state.messages.open) return "combat-dialogue";
+    if (state.combat.phase === "command") return "combat-command";
+    if (state.combat.phase === "dodge") return "dodge";
+    return "combat";
+  }
+  if (state.messages.open) return "dialogue";
+  if (state.menu.open) return "menu";
+  if (state.ui.overlay) return "overlay";
+  return "explore";
+}
+
+// Toques directos sobre el canvas: avanzar texto, tocar el cartel de acción o
+// elegir una opción de menú. Los overlays grandes se navegan con la botonera.
+function handleCanvasTap(point, state) {
+  if (state.ui.transition) {
+    state.ui.transition = null;
+    state.run.flags.intro_seen = true;
+    return;
+  }
+  if (state.messages.open) {
+    advanceMessages(state.messages);
+    return;
+  }
+  if (state.combat) return;
+  if (state.menu.open) {
+    const layout = menuLayout(state);
+    const count = state.menu.options.length;
+    const insideX = point.x >= layout.x - 8 && point.x <= layout.x + layout.width + 8;
+    const insideY = point.y >= layout.listY - 6 && point.y <= layout.listY + count * layout.row + 6;
+    if (!insideX || !insideY) return;
+    const row = Math.floor((point.y - layout.listY) / layout.row);
+    state.menu.index = Math.max(0, Math.min(count - 1, row));
+    if (state.menu.kind === "decision") confirmDecision(state.gameCtx);
+    else confirmInteraction(state.gameCtx);
+    return;
+  }
+  if (state.ui.overlay) return;
+  if (state.prompt) {
+    const layout = promptLayout(state);
+    if (
+      point.x >= layout.x && point.x <= layout.x + layout.width &&
+      point.y >= layout.y && point.y <= layout.y + layout.height
+    ) {
+      startInteraction(state.prompt.target, state.gameCtx);
+    }
+  }
 }
 
 function toast(state, text) {
@@ -336,8 +394,9 @@ function confirmOverlay(state, handlers) {
     state.content.useItem(state.run, item.id, state.gameCtx);
     return;
   }
-  if (overlay === "settings" && index === 3) {
-    applyOverlayAction(state, "close", handlers);
+  if (overlay === "settings") {
+    if (index === 3) applyOverlayAction(state, "close", handlers);
+    else cycleSetting(state, 1);
   }
 }
 
@@ -383,11 +442,12 @@ function handleKeyDown(event, state, keys, handlers) {
       applyOverlayAction(state, "close", handlers);
       return;
     }
-    if (MOVE_KEYS[event.code]) moveOverlayIndex(state, MOVE_KEYS[event.code][1] || MOVE_KEYS[event.code][0]);
-    if (CONFIRM.has(event.code)) confirmOverlay(state, handlers);
     if (state.ui.overlay === "settings" && ["KeyA", "KeyD", "ArrowLeft", "ArrowRight"].includes(event.code)) {
       cycleSetting(state, event.code === "KeyA" || event.code === "ArrowLeft" ? -1 : 1);
+      return;
     }
+    if (MOVE_KEYS[event.code]) moveOverlayIndex(state, MOVE_KEYS[event.code][1] || MOVE_KEYS[event.code][0]);
+    if (CONFIRM.has(event.code)) confirmOverlay(state, handlers);
     return;
   }
 
@@ -405,7 +465,7 @@ function handleKeyDown(event, state, keys, handlers) {
   }
 }
 
-function update(state, dt, keys, handlers) {
+function update(state, dt, keys, touchKeys, handlers) {
   state.time += dt;
   if (state.ui.toast) {
     state.ui.toast.timer -= dt;
@@ -413,12 +473,14 @@ function update(state, dt, keys, handlers) {
   }
   if (state.ui.transition) return;
 
+  const pressed = (code) => keys.has(code) || touchKeys.has(code);
+
   if (state.combat) {
     let dx = 0;
     let dy = 0;
     if (state.combat.phase === "dodge") {
-      dx = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
-      dy = (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) - (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0);
+      dx = (pressed("KeyD") || pressed("ArrowRight") ? 1 : 0) - (pressed("KeyA") || pressed("ArrowLeft") ? 1 : 0);
+      dy = (pressed("KeyS") || pressed("ArrowDown") ? 1 : 0) - (pressed("KeyW") || pressed("ArrowUp") ? 1 : 0);
     }
     updateCombat(state.combat, dt, state.gameCtx, state.messages, { dx, dy });
     if (state.combat?.readyToFinish) finishCombat(state, state.combat.result);
@@ -429,7 +491,8 @@ function update(state, dt, keys, handlers) {
   if (!blocked) {
     let dx = 0;
     let dy = 0;
-    for (const code of keys) {
+    const moveCodes = touchKeys.size ? new Set([...keys, ...touchKeys]) : keys;
+    for (const code of moveCodes) {
       const vector = MOVE_KEYS[code];
       if (!vector) continue;
       dx += vector[0];
@@ -463,12 +526,21 @@ function update(state, dt, keys, handlers) {
   state.objective = currentObjective(state.run);
 }
 
-export default function GameCanvas({ run, settings, active, onSettingsChange, onEnding, onTitle }) {
+export default function GameCanvas({ run, settings, active, isTouch, onSettingsChange, onEnding, onTitle }) {
   const canvasRef = useRef(null);
   const handlersRef = useRef({ onSettingsChange, onEnding, onTitle });
   const activeRef = useRef(active);
-  const [initialState] = useState(() => buildState(run, settings));
+  const [initialState] = useState(() => buildState(run, settings, isTouch));
   const stateRef = useRef(initialState);
+  const [ui, setUi] = useState({ mode: "idle", command: "", commands: [], overlay: "", prompt: "" });
+  const touchRef = useRef({
+    setDirection() {},
+    releaseAll() {},
+    press() {},
+    setCommand() {},
+    submit() {},
+    getCommand() { return ""; },
+  });
 
   useEffect(() => {
     handlersRef.current = { onSettingsChange, onEnding, onTitle };
@@ -479,12 +551,17 @@ export default function GameCanvas({ run, settings, active, onSettingsChange, on
   }, [active]);
 
   useEffect(() => {
+    stateRef.current.isTouch = Boolean(isTouch);
+  }, [isTouch]);
+
+  useEffect(() => {
     const state = stateRef.current;
     ensureArt();
     const canvas = canvasRef.current;
     const ctx = canvas.getContext("2d");
     ctx.imageSmoothingEnabled = false;
     const keys = new Set();
+    const touchKeys = new Set();
     const handlers = {
       onSettingsChange: (next) => handlersRef.current.onSettingsChange(next),
       onEnding: (id) => handlersRef.current.onEnding(id),
@@ -492,24 +569,125 @@ export default function GameCanvas({ run, settings, active, onSettingsChange, on
     };
     state.handlers = handlers;
 
+    const published = { mode: "", command: "", commandsKey: "", overlay: "", prompt: "" };
+
+    const publishCommand = (value) => {
+      if (value === published.command) return;
+      published.command = value;
+      setUi((prev) => ({ ...prev, command: value }));
+    };
+
+    const publishState = (next) => {
+      const commandsKey = next.commands.join("|");
+      const changed =
+        next.mode !== published.mode ||
+        next.command !== published.command ||
+        next.prompt !== published.prompt ||
+        next.overlay !== published.overlay ||
+        commandsKey !== published.commandsKey;
+      if (!changed) return;
+      published.mode = next.mode;
+      published.command = next.command;
+      published.commandsKey = commandsKey;
+      published.overlay = next.overlay;
+      published.prompt = next.prompt;
+      setUi({
+        mode: next.mode,
+        command: next.command,
+        commands: next.commands,
+        overlay: next.overlay,
+        prompt: next.prompt,
+      });
+    };
+
+    const api = touchRef.current;
+    Object.assign(api, {
+      setDirection(dx, dy) {
+        const threshold = 0.24;
+        const map = [
+          ["KeyW", dy < -threshold],
+          ["KeyS", dy > threshold],
+          ["KeyA", dx < -threshold],
+          ["KeyD", dx > threshold],
+        ];
+        for (const [code, on] of map) {
+          if (on) touchKeys.add(code);
+          else touchKeys.delete(code);
+        }
+      },
+      releaseAll() {
+        touchKeys.clear();
+      },
+      press(code) {
+        if (!activeRef.current) return;
+        handleKeyDown({ code, key: code, preventDefault() {} }, state, keys, handlers);
+      },
+      setCommand(value) {
+        if (!state.combat) return;
+        const next = sanitizeCommand(value);
+        state.combat.buffer = next;
+        publishCommand(next);
+      },
+      submit() {
+        if (!state.combat || state.messages.open) return;
+        if (state.combat.phase === "command") {
+          submitCommand(state.combat, state.combat.buffer, state.gameCtx);
+          state.combat.buffer = "";
+        }
+        publishCommand(state.combat.buffer ?? "");
+      },
+      getCommand() {
+        return state.combat?.buffer ?? "";
+      },
+    });
+
     const onKeyDown = (event) => {
       if (!activeRef.current) return;
+      const tag = event.target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       handleKeyDown(event, state, keys, handlers);
       if (MOVE_KEYS[event.code]) keys.add(event.code);
     };
     const onKeyUp = (event) => keys.delete(event.code);
-    const onBlur = () => keys.clear();
+    const onBlur = () => {
+      keys.clear();
+      touchKeys.clear();
+    };
+
+    const onPointerDown = (event) => {
+      if (!activeRef.current || !event.isPrimary) return;
+      // Los toques sobre el canvas son un atajo táctil; el mouse conserva el
+      // comportamiento de escritorio basado en teclado.
+      if (event.pointerType === "mouse") return;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const point = {
+        x: ((event.clientX - rect.left) / rect.width) * VIEW.w,
+        y: ((event.clientY - rect.top) / rect.height) * VIEW.h,
+      };
+      handleCanvasTap(point, state);
+    };
 
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
+    canvas.addEventListener("pointerdown", onPointerDown);
 
     let raf = 0;
     let last = performance.now();
     const frame = (now) => {
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
-      if (activeRef.current) update(state, dt, keys, handlers);
+      if (activeRef.current) update(state, dt, keys, touchKeys, handlers);
+      const mode = deriveUiMode(state, activeRef.current);
+      if (mode !== "explore" && mode !== "dodge") touchKeys.clear();
+      publishState({
+        mode,
+        command: state.combat?.buffer ?? "",
+        commands: [...state.run.commands].sort(),
+        overlay: state.ui.overlay ?? "",
+        prompt: state.prompt?.actions?.[state.prompt.index]?.label ?? "",
+      });
       if (state.combat) renderCombat(ctx, state);
       else renderWorld(ctx, state);
       canvas.dataset.scene = state.scene.id;
@@ -528,8 +706,23 @@ export default function GameCanvas({ run, settings, active, onSettingsChange, on
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      touchKeys.clear();
+      Object.assign(api, {
+        setDirection() {},
+        releaseAll() {},
+        press() {},
+        setCommand() {},
+        submit() {},
+        getCommand() { return ""; },
+      });
     };
   }, [stateRef]);
 
-  return <canvas ref={canvasRef} className="game-canvas" width={VIEW.w} height={VIEW.h} data-game-canvas="true" />;
+  return (
+    <>
+      <canvas ref={canvasRef} className="game-canvas" width={VIEW.w} height={VIEW.h} data-game-canvas="true" />
+      {isTouch && <TouchControls active={active} ui={ui} touchRef={touchRef} />}
+    </>
+  );
 }

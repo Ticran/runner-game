@@ -77,7 +77,7 @@ function drawArena(ctx, runtime) {
   if (runtime.guard) text(ctx, "INTERFAZ BLINDA DA", arena.x + arena.w / 2, arena.y + arena.h - 14, { size: 9, align: "center", color: COLORS.accent });
 }
 
-function drawTerminal(ctx, runtime, run) {
+function drawTerminal(ctx, runtime, run, isTouch) {
   const panelBox = COMBAT.panel;
   panel(ctx, panelBox.x, panelBox.y, panelBox.w, panelBox.h, { alpha: 0.97, edge: "#3f6f74" });
   text(ctx, "TERMINAL · v0.4", panelBox.x + 10, panelBox.y + 8, { size: 10, color: COLORS.cyan, weight: "bold" });
@@ -104,11 +104,18 @@ function drawTerminal(ctx, runtime, run) {
   }
 
   const inputY = panelBox.y + panelBox.h - 40;
-  rect(ctx, panelBox.x + 8, inputY - 4, panelBox.w - 16, 30, "#0a161c");
-  border(ctx, panelBox.x + 8, inputY - 4, panelBox.w - 16, 30, runtime.phase === "command" ? COLORS.cyan : COLORS.edge);
-  text(ctx, "lee@", panelBox.x + 12, inputY + 3, { size: 10, color: COLORS.accent });
-  const cursor = Math.floor(runtime.time * 2) % 2 === 0 ? "▌" : " ";
-  text(ctx, `${runtime.buffer}${cursor}`, panelBox.x + 44, inputY + 3, { size: 10, color: COLORS.text });
+  if (isTouch) {
+    text(ctx, runtime.phase === "command" ? "Entrada táctil abajo" : "Entrada táctil", panelBox.x + 12, inputY + 3, {
+      size: 10,
+      color: COLORS.dim,
+    });
+  } else {
+    rect(ctx, panelBox.x + 8, inputY - 4, panelBox.w - 16, 30, "#0a161c");
+    border(ctx, panelBox.x + 8, inputY - 4, panelBox.w - 16, 30, runtime.phase === "command" ? COLORS.cyan : COLORS.edge);
+    text(ctx, "lee@", panelBox.x + 12, inputY + 3, { size: 10, color: COLORS.accent });
+    const cursor = Math.floor(runtime.time * 2) % 2 === 0 ? "▌" : " ";
+    text(ctx, `${runtime.buffer}${cursor}`, panelBox.x + 44, inputY + 3, { size: 10, color: COLORS.text });
+  }
 
   const known = [...run.commands].sort().join(" ");
   wrapped(ctx, `COMANDOS: ${known}`, panelBox.x + 10, panelBox.y + panelBox.h - 8, panelBox.w - 20, {
@@ -118,7 +125,7 @@ function drawTerminal(ctx, runtime, run) {
   });
 }
 
-function drawCombatDialogue(ctx, messages) {
+function drawCombatDialogue(ctx, messages, isTouch) {
   if (!messages.open) return;
   const x = 22;
   const y = VIEW.h - 70;
@@ -126,7 +133,12 @@ function drawCombatDialogue(ctx, messages) {
   panel(ctx, x, y, w, 58, { alpha: 0.98 });
   const lines = visibleText(messages).split("\n");
   lines.slice(0, 2).forEach((line, index) => text(ctx, line, x + 10, y + 8 + index * 18, { size: 11, color: COLORS.text }));
-  if (!isTyping(messages)) text(ctx, "E / Enter · continuar", x + w - 130, y + 40, { size: 9, color: COLORS.cyan });
+  if (!isTyping(messages)) {
+    text(ctx, isTouch ? "Tocá para seguir" : "E / Enter · continuar", x + w - (isTouch ? 100 : 130), y + 40, {
+      size: 9,
+      color: COLORS.cyan,
+    });
+  }
 }
 
 export function renderCombat(ctx, state) {
@@ -147,10 +159,10 @@ export function renderCombat(ctx, state) {
   text(ctx, runtime.encounter.name, 22, 20, { size: 14, color: COLORS.text, weight: "bold" });
   text(ctx, `ENCUENTRO ${runtime.encounter.id.toUpperCase()}`, 22, 42, { size: 9, color: COLORS.cyan });
   drawArena(ctx, runtime);
-  drawTerminal(ctx, runtime, state.run);
+  drawTerminal(ctx, runtime, state.run, state.isTouch);
   ctx.restore();
 
   vignette(ctx, VIEW.w, VIEW.h, "rgba(2,7,11,0.55)");
   scanlines(ctx, VIEW.w, VIEW.h, 0.1);
-  drawCombatDialogue(ctx, state.messages);
+  drawCombatDialogue(ctx, state.messages, state.isTouch);
 }

@@ -3,6 +3,7 @@ import GameCanvas from "./game/GameCanvas.jsx";
 import { createRun } from "./game/engine/state.js";
 import { hasSave, loadGame, loadSettings, saveSettings } from "./game/engine/save.js";
 import { ENDINGS, endingDetail, endingParagraphs } from "./game/content/story.js";
+import useIsTouch from "./useIsTouch.js";
 import "./game.css";
 
 const SPEEDS = [
@@ -11,7 +12,7 @@ const SPEEDS = [
   { label: "Rápida", value: 80 },
 ];
 
-function TitlePanel({ panel, settings, onSettings, onClose }) {
+function TitlePanel({ panel, settings, isTouch, onSettings, onClose }) {
   if (panel === "settings") {
     return (
       <div className="screen-overlay" data-settings-screen="true">
@@ -60,14 +61,26 @@ function TitlePanel({ panel, settings, onSettings, onClose }) {
           <p className="screen-eyebrow">Manual rápido</p>
           <h2>Controles</h2>
           <ul className="controls-list">
-            <li><strong>WASD / Flechas</strong><span>Caminar</span></li>
-            <li><strong>E · Enter · Espacio</strong><span>Interactuar y avanzar textos</span></li>
-            <li><strong>J</strong><span>Diario de misiones</span></li>
-            <li><strong>I</strong><span>Inventario</span></li>
-            <li><strong>K</strong><span>Registro de descubrimientos</span></li>
-            <li><strong>P</strong><span>Guardar y cargar</span></li>
-            <li><strong>ESC</strong><span>Pausa y configuración</span></li>
-            <li><strong>En combate</strong><span>Escribir comandos y esquivar con WASD</span></li>
+            {isTouch ? (
+              <>
+                <li><strong>Joystick</strong><span>Moverse por el mapa</span></li>
+                <li><strong>Botón de acción</strong><span>Interactuar y avanzar textos</span></li>
+                <li><strong>☰</strong><span>Pausa, diario, inventario y guardado</span></li>
+                <li><strong>↑ ↓ ← → ✓ ✕</strong><span>Navegar menús y elegir opciones</span></li>
+                <li><strong>En combate</strong><span>Escribir comandos y esquivar con el joystick</span></li>
+              </>
+            ) : (
+              <>
+                <li><strong>WASD / Flechas</strong><span>Caminar</span></li>
+                <li><strong>E · Enter · Espacio</strong><span>Interactuar y avanzar textos</span></li>
+                <li><strong>J</strong><span>Diario de misiones</span></li>
+                <li><strong>I</strong><span>Inventario</span></li>
+                <li><strong>K</strong><span>Registro de descubrimientos</span></li>
+                <li><strong>P</strong><span>Guardar y cargar</span></li>
+                <li><strong>ESC</strong><span>Pausa y configuración</span></li>
+                <li><strong>En combate</strong><span>Escribir comandos y esquivar con WASD</span></li>
+              </>
+            )}
           </ul>
           <button type="button" className="screen-button" onClick={onClose}>Entendido</button>
         </div>
@@ -78,6 +91,27 @@ function TitlePanel({ panel, settings, onSettings, onClose }) {
   return null;
 }
 
+function RotateHint() {
+  const [dismissed, setDismissed] = useState(false);
+  if (dismissed) return null;
+  return (
+    <div className="rotate-hint" data-rotate-hint="true">
+      <div className="rotate-card">
+        <p className="screen-eyebrow">Pantalla en vertical</p>
+        <div className="rotate-icon" aria-hidden="true">⟳</div>
+        <h2>Girá el teléfono</h2>
+        <p>
+          Vaciamiento se juega en horizontal: así entran la terminal, los diálogos
+          y los controles sin que el texto quede diminuto.
+        </p>
+        <button type="button" className="screen-button" onClick={() => setDismissed(true)}>
+          Jugar en vertical igual
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [run, setRun] = useState(createRun);
   const [session, setSession] = useState(0);
@@ -86,10 +120,26 @@ export default function App() {
   const [panel, setPanel] = useState(null);
   const [endingId, setEndingId] = useState("ambiguo");
   const [continueAvailable, setContinueAvailable] = useState(() => hasSave());
+  const isTouch = useIsTouch();
 
   const changeSettings = useCallback((next) => {
     setSettings(next);
     saveSettings(next);
+  }, []);
+
+  const enterFullscreen = useCallback(async () => {
+    try {
+      const root = document.documentElement;
+      if (!document.fullscreenElement && root.requestFullscreen) {
+        await root.requestFullscreen();
+      }
+      if (window.screen?.orientation?.lock) {
+        window.screen.orientation.lock("landscape").catch(() => {});
+      }
+    } catch {
+      // El navegador puede rechazar pantalla completa u orientación.
+      // El aviso de girar sigue siendo la alternativa.
+    }
   }, []);
 
   const startNew = useCallback(() => {
@@ -126,7 +176,7 @@ export default function App() {
   const ending = ENDINGS[endingId] ?? ENDINGS.ambiguo;
 
   return (
-    <main className="game-shell">
+    <main className={`game-shell${isTouch ? " is-touch" : ""}`}>
       <div className="game-frame">
         <div className="game-stage" data-game-stage="true">
           <GameCanvas
@@ -134,6 +184,7 @@ export default function App() {
             run={run}
             settings={settings}
             active={screen === "play"}
+            isTouch={isTouch}
             onSettingsChange={changeSettings}
             onEnding={finishGame}
             onTitle={goTitle}
@@ -153,8 +204,15 @@ export default function App() {
                   <button type="button" className="screen-button" onClick={continueGame} disabled={!continueAvailable}>Continuar partida</button>
                   <button type="button" className="screen-button" onClick={() => setPanel("settings")}>Configuración</button>
                   <button type="button" className="screen-button" onClick={() => setPanel("controls")}>Controles</button>
+                  {isTouch && (
+                    <button type="button" className="screen-button" onClick={enterFullscreen}>Pantalla completa</button>
+                  )}
                 </div>
-                <p className="title-foot">WASD para moverte · E para interactuar · J / I / K para tus archivos</p>
+                <p className="title-foot">
+                  {isTouch
+                    ? "Joystick para moverte · Acción para interactuar · ☰ para tus archivos"
+                    : "WASD para moverte · E para interactuar · J / I / K para tus archivos"}
+                </p>
               </div>
             </div>
           )}
@@ -163,6 +221,7 @@ export default function App() {
             <TitlePanel
               panel={panel}
               settings={settings}
+              isTouch={isTouch}
               onSettings={changeSettings}
               onClose={() => setPanel(null)}
             />
@@ -189,6 +248,7 @@ export default function App() {
           )}
         </div>
       </div>
+      {isTouch && <RotateHint />}
     </main>
   );
 }

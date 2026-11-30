@@ -70,6 +70,21 @@ function drawSigns(ctx, signs) {
   }
 }
 
+export function promptLayout(state) {
+  const label = state.prompt?.actions?.[state.prompt.index]?.label ?? "Mirar";
+  const width = Math.min(250, 46 + label.length * 7);
+  return { label, x: VIEW.w / 2 - width / 2, y: VIEW.h - 70, width, height: 22 };
+}
+
+export function menuLayout(state) {
+  const count = state.menu.options.length;
+  const longest = Math.max(...state.menu.options.map((option) => option.label.length), 1);
+  const width = Math.min(320, 170 + longest * 6);
+  const x = VIEW.w / 2 - width / 2;
+  const y = Math.max(80, VIEW.h - 130 - count * 19);
+  return { x, y, width, count, row: 19, header: 34, listY: y + 32 };
+}
+
 function drawDarkness(ctx, state) {
   const mood = MOODS[state.scene.visual.mood] ?? MOODS.warm;
   if (!state.darkCanvas) {
@@ -125,18 +140,19 @@ function drawHud(ctx, state) {
   const keys = [
     ["J", "Diario"], ["I", "Inventario"], ["K", "Registro"], ["P", "Guardar"], ["ESC", "Pausa"],
   ];
-  let kx = 12;
-  for (const [key, label] of keys) {
-    text(ctx, `[${key}]`, kx, VIEW.h - 16, { size: 9, color: mood.accent });
-    text(ctx, label, kx + 22, VIEW.h - 16, { size: 9, color: COLORS.dim });
-    kx += 22 + label.length * 6 + 12;
+  if (!state.isTouch) {
+    let kx = 12;
+    for (const [key, label] of keys) {
+      text(ctx, `[${key}]`, kx, VIEW.h - 16, { size: 9, color: mood.accent });
+      text(ctx, label, kx + 22, VIEW.h - 16, { size: 9, color: COLORS.dim });
+      kx += 22 + label.length * 6 + 12;
+    }
   }
 
   if (state.prompt && !state.menu.open && !state.messages.open && !state.ui.overlay && !state.ui.transition) {
-    const label = state.prompt.actions[state.prompt.index]?.label ?? "Mirar";
-    const width = Math.min(250, 46 + label.length * 7);
-    panel(ctx, VIEW.w / 2 - width / 2, VIEW.h - 70, width, 22, { alpha: 0.92 });
-    text(ctx, `E · ${label}`, VIEW.w / 2 - width / 2 + 10, VIEW.h - 64, { size: 10, color: COLORS.text });
+    const layout = promptLayout(state);
+    panel(ctx, layout.x, layout.y, layout.width, layout.height, { alpha: 0.92 });
+    text(ctx, `${state.isTouch ? "" : "E · "}${layout.label}`, layout.x + 10, layout.y + 6, { size: 10, color: COLORS.text });
   }
 
   if (state.ui.toast?.timer > 0) {
@@ -168,7 +184,10 @@ function drawDialogue(ctx, state) {
     shadow: false,
   });
   if (!isTyping(state.messages)) {
-    text(ctx, hasNextPage(state.messages) ? "E / Enter · seguir" : "E / Enter · cerrar", x + w - 128, y + h - 16, {
+    const hint = state.isTouch
+      ? (hasNextPage(state.messages) ? "Tocá para seguir" : "Tocá para cerrar")
+      : (hasNextPage(state.messages) ? "E / Enter · seguir" : "E / Enter · cerrar");
+    text(ctx, hint, x + w - (state.isTouch ? 112 : 128), y + h - 16, {
       size: 9,
       color: COLORS.cyan,
     });
@@ -177,14 +196,11 @@ function drawDialogue(ctx, state) {
 
 function drawMenu(ctx, state) {
   if (!state.menu.open) return;
-  const count = state.menu.options.length;
-  const width = Math.min(320, 170 + Math.max(...state.menu.options.map((option) => option.label.length)) * 6);
-  const x = VIEW.w / 2 - width / 2;
-  const y = Math.max(80, VIEW.h - 130 - count * 19);
-  panel(ctx, x, y, width, 34 + count * 19, { alpha: 0.98 });
-  text(ctx, state.menu.target?.label ?? "¿Qué hacés?", x + 12, y + 10, { size: 11, color: COLORS.accent, weight: "bold" });
-  divider(ctx, x + 10, y + 26, width - 20);
-  menuList(ctx, state.menu.options, state.menu.index, x + 8, y + 32, width - 16, { row: 19, size: 10 });
+  const layout = menuLayout(state);
+  panel(ctx, layout.x, layout.y, layout.width, layout.header + layout.count * layout.row, { alpha: 0.98 });
+  text(ctx, state.menu.target?.label ?? "¿Qué hacés?", layout.x + 12, layout.y + 10, { size: 11, color: COLORS.accent, weight: "bold" });
+  divider(ctx, layout.x + 10, layout.y + 26, layout.width - 20);
+  menuList(ctx, state.menu.options, state.menu.index, layout.x + 8, layout.listY, layout.width - 16, { row: layout.row, size: 10 });
 }
 
 function drawOverlay(ctx, state) {
@@ -200,7 +216,11 @@ function drawOverlay(ctx, state) {
   const entries = overlayEntries(state);
   const title = entries.title;
   text(ctx, title, x + 18, y + 14, { size: 15, color: COLORS.accent, weight: "bold" });
-  text(ctx, "W/S o ↑/↓ elegir · E confirmar · ESC cerrar", x + 18, y + 36, { size: 9, color: COLORS.dim });
+  text(ctx, state.isTouch
+    ? (overlay === "settings"
+      ? "↑ ↓ elegir · ← → cambiar · ✓ aplicar · ✕ cerrar"
+      : "↑ ↓ elegir · ✓ confirmar · ✕ cerrar")
+    : "W/S o ↑/↓ elegir · E confirmar · ESC cerrar", x + 18, y + 36, { size: 9, color: COLORS.dim });
   divider(ctx, x + 16, y + 54, w - 32);
 
   if (overlay === "journal") {
@@ -212,7 +232,7 @@ function drawOverlay(ctx, state) {
   } else if (overlay === "settings") {
     drawSettings(ctx, state, x + 18, y + 64);
   } else if (overlay === "help") {
-    drawHelp(ctx, x + 18, y + 64);
+    drawHelp(ctx, x + 18, y + 64, state.isTouch);
   } else {
     menuList(ctx, entries.items, state.ui.index, x + 60, y + 76, w - 120, { row: 24, size: 12 });
   }
@@ -284,7 +304,7 @@ function drawInventory(ctx, state, x, y, w, h) {
   text(ctx, selected.type.toUpperCase(), dx, y + 20, { size: 9, color: COLORS.cyan });
   wrapped(ctx, selected.description, dx, y + 40, w - (dx - x) - 6, { size: 10, color: COLORS.text, gap: 15 });
   if (selected.use) {
-    text(ctx, "E · Usar", dx, y + h - 20, { size: 10, color: COLORS.accent });
+    text(ctx, state.isTouch ? "✓ · Usar" : "E · Usar", dx, y + h - 20, { size: 10, color: COLORS.accent });
   }
 }
 
@@ -315,13 +335,19 @@ function drawSettings(ctx, state, x, y) {
   rows.forEach(([label, value], index) => {
     text(ctx, label, x + 10, y + index * 28, { size: 11, color: state.ui.index === index ? COLORS.accent : COLORS.text });
     text(ctx, value, x + 320, y + index * 28, { size: 11, color: state.ui.index === index ? COLORS.cyan : COLORS.dim });
-    if (state.ui.index === index) text(ctx, "‹ E ›", x + 420, y + index * 28, { size: 10, color: COLORS.cyan });
+    if (state.ui.index === index) text(ctx, state.isTouch ? "‹ ✓ ›" : "‹ E ›", x + 420, y + index * 28, { size: 10, color: COLORS.cyan });
   });
   text(ctx, "Volver", x + 10, y + rows.length * 28, { size: 11, color: state.ui.index === rows.length ? COLORS.accent : COLORS.text });
 }
 
-function drawHelp(ctx, x, y) {
-  const rows = [
+function drawHelp(ctx, x, y, isTouch) {
+  const rows = isTouch ? [
+    ["Joystick", "Moverse por el mapa"],
+    ["Botón de acción", "Interactuar y avanzar diálogos"],
+    ["☰", "Pausa, diario, inventario y guardado"],
+    ["↑ ↓ ← → ✓ ✕", "Navegar menús y elegir opciones"],
+    ["Combate", "Escribí comandos abajo; el joystick esquiva patrones"],
+  ] : [
     ["WASD / Flechas", "Caminar por el mapa"],
     ["E / Enter / Espacio", "Interactuar y avanzar diálogos"],
     ["J", "Diario de misiones"],
@@ -349,7 +375,7 @@ function drawTransition(ctx, state) {
   transition.lines.forEach((line, index) => {
     wrapped(ctx, line, 100, 220 + index * 44, VIEW.w - 200, { size: 12, color: COLORS.dim, gap: 18 });
   });
-  text(ctx, "E / Enter · continuar", 100, VIEW.h - 118, { size: 10, color: COLORS.accent });
+  text(ctx, state.isTouch ? "Tocá para continuar" : "E / Enter · continuar", 100, VIEW.h - 118, { size: 10, color: COLORS.accent });
 }
 
 export function renderWorld(ctx, state) {
