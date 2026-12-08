@@ -1,7 +1,8 @@
 // Efectos narrativos. Es el unico lugar que muta el estado de la partida a
-// partir de datos. Combate, diálogos, misiones e interacciones lo reutilizan.
+// partir de datos. Terminal, diálogos, misiones e interacciones lo reutilizan.
 
 import { checkCondition } from "./conditions.js";
+import { MEMORIES } from "../content/lessons.js";
 
 const EFFECTS = {
   flag: ({ key, value = true }, ctx) => {
@@ -97,9 +98,23 @@ const EFFECTS = {
     return true;
   },
 
-  combat: ({ id }, ctx) => {
+  // Un recuerdo devuelve comandos. Solo se cuenta la primera vez.
+  memory: ({ id }, ctx) => {
+    const memory = MEMORIES[id];
+    if (!memory || memory.commands.every((command) => ctx.run.commands.has(command))) return false;
+    for (const command of memory.commands) ctx.run.commands.add(command);
+    ctx.pending.memory = id;
+    return true;
+  },
+
+  terminal: ({ id }, ctx) => {
     if (!id) return false;
-    ctx.pending.combat = id;
+    ctx.pending.terminal = id;
+    return true;
+  },
+
+  dependency: ({ delta = 1 }, ctx) => {
+    ctx.run.dependency = Math.max(0, Math.min(5, ctx.run.dependency + delta));
     return true;
   },
 
@@ -108,18 +123,6 @@ const EFFECTS = {
     ctx.run.flags.ending = id;
     ctx.run.flags.finished = true;
     ctx.pending.ending = id;
-    return true;
-  },
-
-  heal: ({ amount = 4 }, ctx) => {
-    if (!ctx.combat) return false;
-    ctx.combat.player.hp = Math.min(ctx.combat.player.maxHp, ctx.combat.player.hp + amount);
-    return true;
-  },
-
-  enemy: ({ key, value }, ctx) => {
-    if (!ctx.combat || !key) return false;
-    ctx.combat.enemyState[key] = value;
     return true;
   },
 

@@ -1,14 +1,10 @@
-// Registro de escenarios. El orden de CAMPAIGN define el recorrido completo;
-// no hay atajos de QA en la experiencia de jugador.
+// Registro de escenarios. El orden de CAMPAIGN define el recorrido completo.
 
 import { barrio } from "./barrio.js";
 import { cafeteria } from "./cafeteria.js";
-import { patio } from "./patio.js";
-import { oficina } from "./oficina.js";
-import { avenida } from "./avenida.js";
-import { nucleo } from "./nucleo.js";
+import { depto } from "./depto.js";
 
-export const CAMPAIGN_SCENES = [barrio, cafeteria, patio, oficina, avenida, nucleo];
+export const CAMPAIGN_SCENES = [barrio, cafeteria, depto];
 
 const BY_ID = new Map(CAMPAIGN_SCENES.map((scene) => [scene.id, scene]));
 

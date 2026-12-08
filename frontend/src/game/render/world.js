@@ -1,58 +1,68 @@
 // Render de exploración. Dibuja el atlas con cámara, iluminación ambiental y
 // toda la interfaz en canvas para mantener una sola identidad visual.
 
-import { VIEW, MOODS } from "../engine/config.js";
-import { drawFrame, drawTiled, drawWide } from "../art/gameAtlas.js";
-import { visibleText, hasNextPage, isTyping } from "../engine/messages.js";
+import { VIEW, WORLD_VIEW, WORLD_ZOOM, MOODS } from "../engine/config.js";
+import { drawFrame, drawTiled, drawWide, frameSize } from "../art/gameAtlas.js";
+import { visibleText, hasNextPage, isTyping, wrapSegment } from "../engine/messages.js";
 import { isNpcVisible } from "../engine/npcs.js";
-import { getObjectState } from "../engine/interactions.js";
-import { discoveryEntries } from "../content/discoveries.js";
+import { getObjectState, availableActions } from "../engine/interactions.js";
+import { clamp } from "../engine/movement.js";
+import { discoveryEntries, COLLECTIBLES } from "../content/discoveries.js";
+import { isNight, tileName, drawShadow, drawAir, drawSparkle, drawSunset, drawNight } from "./ambience.js";
+import { currentTarget } from "../content/quests.js";
+import { LESSONS } from "../content/lessons.js";
+import { SETTING_ROWS, settingLabel } from "../engine/settings.js";
 import { COLORS, panel, rect, text, textLines, wrapped, menuList, divider, scanlines, vignette } from "./ui.js";
 
-function spriteFor(entity) {
-  if (entity.type === "player" || entity.isNpc) {
-    const variant = entity.variant ?? entity.id;
-    const frame = entity.moving ? Math.floor((entity.step ?? 0) * 3) % 3 : 0;
-    return `char.${variant}.${entity.facing ?? "down"}.${frame}`;
-  }
-  return entity.tile ?? "prop.box";
-}
-
-function drawEntity(ctx, entity, camera, ctxGame) {
-  // El contexto ya viene trasladado por la cámara en renderWorld(): acá se
-  // dibuja en coordenadas de mundo y la cámara solo sirve para recortar.
-  const x = Math.round(entity.x);
-  const y = Math.round(entity.y);
-  const viewLeft = camera?.x ?? 0;
-  const viewTop = camera?.y ?? 0;
-  if (
-    x + entity.w < viewLeft - 16 ||
-    y + entity.h < viewTop - 16 ||
-    x > viewLeft + VIEW.w + 16 ||
-    y > viewTop + VIEW.h + 16
-  ) return;
-  if (entity.type === "player" || entity.isNpc) {
-    if (entity.isNpc && !isNpcVisible(entity, ctxGame)) return;
-    const name = spriteFor(entity);
-    drawFrame(ctx, name, x - 1, y - 5);
+// Los personajes son más grandes que su caja: los pies marcan dónde pisan.
+function drawCharacter(ctx, state, entity) {
+  drawShadow(ctx, state, entity);
+  const moving = Math.floor((entity.step ?? state.time * 2) * 3);
+  const x = Math.round(entity.x + entity.w / 2);
+  const bottom = Math.round(entity.y + entity.h);
+  if (entity.animal) {
+    const name = `${entity.variant}.${entity.moving ? moving % 2 : 0}`;
+    const { w, h } = frameSize(name);
+    ctx.save();
+    ctx.translate(x, bottom - h);
+    if (entity.facing === "left") ctx.scale(-1, 1);
+    drawFrame(ctx, name, -w / 2, 0);
+    ctx.restore();
     return;
   }
-  const state = getObjectState(ctxGame, entity);
-  if (state.hidden) return;
-  const tile = entity.tile ?? "prop.box";
+  const name = `hero.${entity.variant ?? entity.id}.${entity.facing ?? "down"}.${entity.moving ? moving % 3 : 0}`;
+  const { w, h } = frameSize(name);
+  drawFrame(ctx, name, x - w / 2, bottom - h);
+}
+
+function drawEntity(ctx, state, entity) {
+  // El contexto ya viene trasladado por la cámara en renderWorld(): acá se
+  // dibuja en coordenadas de mundo y la cámara solo sirve para recortar.
+  const { camera } = state;
+  const x = Math.round(entity.x);
+  const y = Math.round(entity.y);
+  if (
+    x + entity.w < camera.x - 64 ||
+    y + entity.h < camera.y - 64 ||
+    x > camera.x + WORLD_VIEW.w + 64 ||
+    y > camera.y + WORLD_VIEW.h + 64
+  ) return;
+  if (entity.type === "player" || entity.isNpc) {
+    drawCharacter(ctx, state, entity);
+    return;
+  }
+  if (entity.draw === "none" || getObjectState(state.gameCtx, entity).hidden) return;
+  const tile = tileName(state, entity.tile);
   if (entity.draw === "frame") {
-    drawFrame(ctx, tile, x, y, entity.w, entity.h);
+    // A su tamaño, apoyado en la base de la caja que choca.
+    const { w, h } = frameSize(tile);
+    drawFrame(ctx, tile, Math.round(x + (entity.w - w) / 2), y + entity.h - h);
   } else if (entity.draw === "wide") {
     drawWide(ctx, tile, x, y, entity.w, entity.h, entity.slice);
   } else {
     drawTiled(ctx, tile, x, y, entity.w, entity.h);
   }
-  if (entity.state?.lit && state.abierto === false) {
-    ctx.save();
-    ctx.globalAlpha = 0.3;
-    rect(ctx, x, y, entity.w, entity.h, "#000000");
-    ctx.restore();
-  }
+  if (COLLECTIBLES.includes(entity.id)) drawSparkle(ctx, entity, state.time);
 }
 
 function hexToRgba(hex, alpha) {
@@ -72,7 +82,8 @@ function drawInteractionHints(ctx, state) {
   const pulse = 0.55 + Math.sin(state.time * 3) * 0.45;
   const color = hexToRgba(mood.accent, 0.35 + pulse * 0.45);
   for (const entity of state.scene.interactables) {
-    const radius = (entity.interaction?.radius ?? 54) + 22;
+    if (!availableActions(entity, state.gameCtx).length) continue;
+    const radius = (entity.interaction?.radius ?? 40) + 18;
     const ox = Math.min(Math.max(cx, entity.x), entity.x + entity.w);
     const oy = Math.min(Math.max(cy, entity.y), entity.y + entity.h);
     if ((cx - ox) ** 2 + (cy - oy) ** 2 > radius * radius) continue;
@@ -92,20 +103,38 @@ function drawInteractionHints(ctx, state) {
   }
 }
 
-function drawSigns(ctx, signs) {
-  for (const item of signs ?? []) {
-    const width = item.text.length * (item.size ?? 10) * 0.62 + 12;
-    ctx.save();
-    ctx.globalAlpha = 0.72;
-    rect(ctx, item.x - 4, item.y - 3, width, 17, "#0a1418");
-    ctx.restore();
-    rect(ctx, item.x - 4, item.y - 3, width, 1, item.color ?? COLORS.accent);
-    text(ctx, item.text, item.x + 2, item.y, {
-      size: item.size ?? 10,
-      color: item.color ?? COLORS.accent,
-      weight: "bold",
-    });
-  }
+// Flecha sobre lo que lleva al próximo paso. Si quedó fuera de cuadro, se
+// pega al borde de la pantalla y apunta hacia allá.
+function drawTargetMarker(ctx, state) {
+  if (!state.settings?.hints) return;
+  const id = currentTarget(state.run, state.scene.id);
+  if (!id) return;
+  const entity = state.npcs.find((npc) => npc.id === id) ?? state.scene.interactables.find((item) => item.id === id);
+  if (!entity) return;
+  const x = (entity.x + entity.w / 2 - state.camera.x) * WORLD_ZOOM;
+  const head = entity.isNpc ? 38 : 8;
+  const y = (entity.y - state.camera.y - head) * WORLD_ZOOM;
+  const edge = { left: 22, right: VIEW.w - 22, top: 52, bottom: VIEW.h - 44 };
+  const visible = x > 0 && x < VIEW.w && y > -8 && y < VIEW.h - 30;
+  const bob = Math.sin(state.time * 4) * 3;
+  const px = visible ? x : clamp(x, edge.left, edge.right);
+  const py = visible ? y : clamp(y, edge.top, edge.bottom);
+  const angle = visible ? Math.PI / 2 : Math.atan2(y - py, x - px);
+  ctx.save();
+  ctx.translate(Math.round(px), Math.round(py));
+  ctx.rotate(angle);
+  ctx.translate(bob, 0);
+  ctx.beginPath();
+  ctx.moveTo(10, 0);
+  ctx.lineTo(-6, -9);
+  ctx.lineTo(-6, 9);
+  ctx.closePath();
+  ctx.fillStyle = COLORS.accent;
+  ctx.strokeStyle = "#1a1210";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fill();
+  ctx.restore();
 }
 
 export function promptLayout(state) {
@@ -125,7 +154,7 @@ export function menuLayout(state) {
   return { x, y, width, count, row: 19, header: 34, listY: y + 32 };
 }
 
-function drawDarkness(ctx, state) {
+function drawDarkness(ctx, state, shade) {
   const mood = MOODS[state.scene.visual.mood] ?? MOODS.warm;
   if (!state.darkCanvas) {
     state.darkCanvas = document.createElement("canvas");
@@ -136,99 +165,101 @@ function drawDarkness(ctx, state) {
   const dark = layer.getContext("2d");
   dark.clearRect(0, 0, VIEW.w, VIEW.h);
   dark.globalCompositeOperation = "source-over";
-  dark.fillStyle = mood.vignette;
+  dark.fillStyle = shade ?? mood.vignette;
   dark.fillRect(0, 0, VIEW.w, VIEW.h);
   dark.globalCompositeOperation = "destination-out";
 
-  const lights = [...(state.scene.visual.lamps ?? [])];
-  for (const light of lights) {
-    const lx = light.x - state.camera.x;
-    const ly = light.y - state.camera.y;
-    if (lx < -200 || ly < -200 || lx > VIEW.w + 200 || ly > VIEW.h + 200) continue;
+  const toScreen = (x, y) => [(x - state.camera.x) * WORLD_ZOOM, (y - state.camera.y) * WORLD_ZOOM];
+  for (const light of state.scene.visual.lamps ?? []) {
+    const [lx, ly] = toScreen(light.x, light.y);
+    const radius = (light.radius ?? mood.lampRadius) * WORLD_ZOOM;
+    if (lx < -radius || ly < -radius || lx > VIEW.w + radius || ly > VIEW.h + radius) continue;
     const tint = light.color ?? mood.lamp;
-    const gradient = dark.createRadialGradient(lx, ly, 6, lx, ly, light.radius ?? mood.lampRadius);
+    const gradient = dark.createRadialGradient(lx, ly, 6, lx, ly, radius);
     gradient.addColorStop(0, hexToRgba(tint, 0.94));
     gradient.addColorStop(0.55, hexToRgba(tint, 0.6));
     gradient.addColorStop(1, hexToRgba(tint, 0));
     dark.fillStyle = gradient;
-    dark.fillRect(lx - (light.radius ?? 140), ly - (light.radius ?? 140), (light.radius ?? 140) * 2, (light.radius ?? 140) * 2);
+    dark.fillRect(lx - radius, ly - radius, radius * 2, radius * 2);
   }
-  const px = state.player.x + state.player.w / 2 - state.camera.x;
-  const py = state.player.y + state.player.h / 2 - state.camera.y;
-  const playerLight = dark.createRadialGradient(px, py, 4, px, py, mood.playerRadius);
+  const [px, py] = toScreen(state.player.x + state.player.w / 2, state.player.y + state.player.h / 2);
+  const reach = mood.playerRadius * WORLD_ZOOM;
+  const playerLight = dark.createRadialGradient(px, py, 4, px, py, reach);
   playerLight.addColorStop(0, "rgba(255,255,255,0.9)");
   playerLight.addColorStop(0.65, "rgba(255,255,255,0.45)");
   playerLight.addColorStop(1, "rgba(255,255,255,0)");
   dark.fillStyle = playerLight;
-  dark.fillRect(px - mood.playerRadius, py - mood.playerRadius, mood.playerRadius * 2, mood.playerRadius * 2);
+  dark.fillRect(px - reach, py - reach, reach * 2, reach * 2);
   dark.globalCompositeOperation = "source-over";
   ctx.drawImage(layer, 0, 0);
 }
 
 function drawHud(ctx, state) {
-  const mood = MOODS[state.scene.visual.mood] ?? MOODS.warm;
-  const chapter = state.run.chapter;
+  const quiet = !state.messages.open && !state.menu.open && !state.ui.overlay && !state.ui.transition;
 
-  panel(ctx, 10, 8, 176, 38, { alpha: 0.88 });
-  text(ctx, `CAPÍTULO ${chapter}`, 20, 14, { size: 9, color: mood.accent, weight: "bold" });
-  text(ctx, state.scene.name, 20, 27, { size: 11, color: COLORS.text });
+  // Una sola franja arriba: dónde estás y qué hacer.
+  const place = state.scene.name.toUpperCase();
+  const tab = place.length * 6.6 + 18;
+  panel(ctx, 8, 8, VIEW.w - 16, 28, { alpha: 0.92 });
+  rect(ctx, 9, 9, tab, 26, COLORS.blood);
+  text(ctx, place, 18, 17, { size: 10, color: COLORS.text, weight: "bold" });
+  const lines = wrapSegment(state.objective, Math.floor((VIEW.w - tab - 40) / 6.4));
+  textLines(ctx, lines.slice(0, 2), tab + 18, lines.length > 1 ? 11 : 17, { size: 10, gap: 12, color: COLORS.text });
 
-  const facturaHint =
+  const phoneHint =
     state.settings?.hints &&
-    state.run.chapter === 1 &&
-    !state.run.discovered.has("factura-revisada") &&
-    !state.ui.overlay;
-  panel(ctx, VIEW.w - 286, 8, 276, facturaHint ? 66 : 52, { alpha: 0.88 });
-  text(ctx, "OBJETIVO", VIEW.w - 276, 14, { size: 9, color: mood.accent, weight: "bold" });
-  wrapped(ctx, state.objective, VIEW.w - 276, 27, 256, { size: 10, color: COLORS.text, gap: 13 });
-  if (facturaHint) {
-    text(ctx, state.isTouch ? "☰ · Inventario: revisá la factura" : "I · Inventario: revisá la factura", VIEW.w - 276, 59, {
+    !state.run.discovered.has("chat-raro") &&
+    !state.run.discovered.has("iris-sabe") &&
+    quiet;
+  if (phoneHint) {
+    text(ctx, state.isTouch ? "☰ · Inventario · Teléfono" : "I · Inventario · Teléfono", VIEW.w - 12, 41, {
       size: 9,
-      color: mood.accent,
+      align: "right",
+      color: COLORS.accent,
     });
   }
 
-  const keys = [
-    ["J", "Diario"], ["I", "Inventario"], ["K", "Registro"], ["P", "Guardar"], ["ESC", "Pausa"],
-  ];
-  if (!state.isTouch) {
+  if (!state.isTouch && quiet) {
+    rect(ctx, 0, VIEW.h - 18, VIEW.w, 18, "rgba(10,8,10,0.66)");
     let kx = 12;
-    for (const [key, label] of keys) {
-      text(ctx, `[${key}]`, kx, VIEW.h - 16, { size: 9, color: mood.accent });
-      text(ctx, label, kx + 22, VIEW.h - 16, { size: 9, color: COLORS.dim });
-      kx += 22 + label.length * 6 + 12;
+    for (const [key, label] of [["J", "Cuaderno"], ["I", "Inventario"], ["K", "Registro"], ["P", "Guardar"], ["ESC", "Pausa"]]) {
+      text(ctx, key, kx, VIEW.h - 14, { size: 9, color: COLORS.accent, weight: "bold" });
+      const offset = key.length * 6 + 5;
+      text(ctx, label, kx + offset, VIEW.h - 14, { size: 9, color: COLORS.dim });
+      kx += offset + label.length * 6 + 16;
     }
   }
 
-  if (state.prompt && !state.menu.open && !state.messages.open && !state.ui.overlay && !state.ui.transition) {
+  if (state.prompt && quiet) {
     const layout = promptLayout(state);
-    panel(ctx, layout.x, layout.y, layout.width, layout.height, { alpha: 0.92 });
+    panel(ctx, layout.x, layout.y, layout.width, layout.height, { alpha: 0.94, edge: COLORS.blood });
     text(ctx, `${state.isTouch ? "" : "E · "}${layout.hint}`, layout.x + 10, layout.y + 6, { size: 10, color: COLORS.text });
   }
 
   if (state.ui.toast?.timer > 0) {
     const width = Math.min(360, 30 + state.ui.toast.text.length * 6);
-    panel(ctx, VIEW.w / 2 - width / 2, 66, width, 22, { alpha: 0.94, edge: mood.accent });
-    text(ctx, state.ui.toast.text, VIEW.w / 2 - width / 2 + 10, 72, { size: 10, color: mood.accent });
+    panel(ctx, VIEW.w / 2 - width / 2, 50, width, 22, { alpha: 0.94, edge: COLORS.accent });
+    text(ctx, state.ui.toast.text, VIEW.w / 2 - width / 2 + 10, 56, { size: 10, color: COLORS.accent });
   }
 }
 
 function drawDialogue(ctx, state) {
   if (!state.messages.open) return;
-  const x = 18;
-  const y = VIEW.h - 118;
-  const w = VIEW.w - 36;
-  const h = 106;
-  panel(ctx, x, y, w, h, { alpha: 0.98 });
+  const x = 8;
+  const y = VIEW.h - 112;
+  const w = VIEW.w - 16;
+  const h = 104;
+  panel(ctx, x, y, w, h, { alpha: 0.98, edge: COLORS.blood });
   const speaker = state.messages.speaker;
+  let left = x + 14;
   if (speaker && state.currentPortrait) {
-    drawFrame(ctx, `portrait.${state.currentPortrait}`, x + 8, y + 8, 32, 32);
-    text(ctx, speaker, x + 48, y + 10, { size: 11, color: COLORS.accent, weight: "bold" });
-  } else if (speaker) {
-    text(ctx, speaker, x + 12, y + 10, { size: 11, color: COLORS.accent, weight: "bold" });
+    rect(ctx, x + 4, y + 4, 96, 96, "#241a1c");
+    drawFrame(ctx, `portrait.${state.currentPortrait}`, x + 4, y + 4, 96, 96);
+    left = x + 112;
   }
+  if (speaker) text(ctx, speaker.toUpperCase(), left, y + 10, { size: 11, color: COLORS.accent, weight: "bold" });
   const lines = visibleText(state.messages).split("\n");
-  textLines(ctx, lines, x + 12, y + (speaker ? 34 : 14), {
+  textLines(ctx, lines, left, y + (speaker ? 32 : 16), {
     size: 12,
     gap: 18,
     color: COLORS.text,
@@ -238,10 +269,7 @@ function drawDialogue(ctx, state) {
     const hint = state.isTouch
       ? (hasNextPage(state.messages) ? "Tocá para seguir" : "Tocá para cerrar")
       : (hasNextPage(state.messages) ? "E / Enter · seguir" : "E / Enter · cerrar");
-    text(ctx, hint, x + w - (state.isTouch ? 112 : 128), y + h - 16, {
-      size: 9,
-      color: COLORS.cyan,
-    });
+    text(ctx, hint, x + w - 10, y + h - 15, { size: 9, align: "right", color: COLORS.cyan });
   }
 }
 
@@ -257,7 +285,7 @@ function drawMenu(ctx, state) {
 function drawOverlay(ctx, state) {
   const overlay = state.ui.overlay;
   if (!overlay) return;
-  rect(ctx, 0, 0, VIEW.w, VIEW.h, "rgba(4,8,12,0.78)");
+  rect(ctx, 0, 0, VIEW.w, VIEW.h, "rgba(8,5,6,0.8)");
   const x = 46;
   const y = 30;
   const w = VIEW.w - 92;
@@ -296,7 +324,7 @@ function overlayEntries(state) {
       title: "PAUSA",
       items: [
         { label: "Continuar", action: "close" },
-        { label: "Diario de misiones", action: "journal" },
+        { label: "Cuaderno de comandos", action: "journal" },
         { label: "Inventario", action: "inventory" },
         { label: "Registro de descubrimientos", action: "discovery" },
         { label: "Guardado y carga", action: "system" },
@@ -316,28 +344,34 @@ function overlayEntries(state) {
       ],
     };
   }
-  if (overlay === "journal") return { title: "DIARIO DE MISIONES", items: [] };
+  if (overlay === "journal") return { title: "CUADERNO DE COMANDOS", items: [] };
   if (overlay === "inventory") return { title: "INVENTARIO", items: [] };
-  if (overlay === "discovery") return { title: "REGISTRO DE DESCUBRIMIENTOS", items: [] };
+  if (overlay === "discovery") {
+    const count = COLLECTIBLES.filter((id) => state.run.discovered.has(id)).length;
+    return { title: `REGISTRO · hallazgos ${count}/${COLLECTIBLES.length}`, items: [] };
+  }
   if (overlay === "settings") return { title: "CONFIGURACIÓN", items: [] };
   return { title: "CONTROLES", items: [] };
 }
 
 function drawJournal(ctx, state, x, y, w) {
-  const { questLog } = state.content;
-  const quests = questLog(state.run);
-  if (!quests.length) return;
-  state.ui.index = Math.min(state.ui.index, quests.length - 1);
-  const selected = quests[state.ui.index];
-  text(ctx, "Principales y secundarias", x, y, { size: 10, color: COLORS.dim });
-  menuList(ctx, quests.map((quest) => ({
-    label: `${quest.type === "main" ? "◆" : "◇"} ${quest.title}${quest.status === "done" ? " ✓" : ""}`,
-  })), state.ui.index, x, y + 18, Math.min(300, w / 2), { row: 20, size: 10 });
-  const dx = x + Math.min(310, w / 2 + 10);
-  text(ctx, selected.title, dx, y + 18, { size: 12, color: COLORS.accent, weight: "bold" });
-  wrapped(ctx, selected.summary, dx, y + 40, w - (dx - x) - 6, { size: 10, color: COLORS.dim, gap: 15 });
-  text(ctx, `ESTADO: ${selected.status === "done" ? "completada" : `paso ${selected.step + 1}/${selected.steps.length}`}`, dx, y + 104, { size: 9, color: COLORS.cyan });
-  text(ctx, "→ " + selected.objective, dx, y + 124, { size: 10, color: COLORS.text });
+  text(ctx, "AHORA", x, y, { size: 9, color: COLORS.cyan });
+  wrapped(ctx, state.objective, x, y + 14, w, { size: 11, color: COLORS.text, gap: 15 });
+  const commands = state.content.commandList(state.run);
+  if (!commands.length) {
+    text(ctx, "Todavía no recordaste ningún comando.", x, y + 52, { size: 11, color: COLORS.dim });
+    return;
+  }
+  state.ui.index = Math.min(state.ui.index, commands.length - 1);
+  menuList(ctx, commands.map((id) => ({ label: LESSONS[id].name })), state.ui.index, x, y + 52, 130, { row: 18, size: 11 });
+  const lesson = LESSONS[commands[state.ui.index]];
+  const dx = x + 150;
+  wrapped(ctx, lesson.what, dx, y + 52, w - 156, { size: 11, color: COLORS.text, gap: 16 });
+  lesson.parts.forEach(([part, meaning], index) => {
+    text(ctx, part, dx, y + 112 + index * 15, { size: 10, color: COLORS.accent, weight: "bold" });
+    text(ctx, meaning, dx + 100, y + 112 + index * 15, { size: 10, color: COLORS.dim });
+  });
+  wrapped(ctx, `Ejemplo: ${lesson.example}`, dx, y + 164, w - 156, { size: 10, color: COLORS.cyan, gap: 14 });
 }
 
 function drawInventory(ctx, state, x, y, w, h) {
@@ -354,9 +388,7 @@ function drawInventory(ctx, state, x, y, w, h) {
   text(ctx, selected.name, dx, y, { size: 12, color: COLORS.accent, weight: "bold" });
   text(ctx, selected.type.toUpperCase(), dx, y + 20, { size: 9, color: COLORS.cyan });
   wrapped(ctx, selected.description, dx, y + 40, w - (dx - x) - 6, { size: 10, color: COLORS.text, gap: 15 });
-  if (selected.combatOnly) {
-    text(ctx, "Sólo en combate · no se gasta acá", dx, y + h - 20, { size: 10, color: COLORS.dim });
-  } else if (selected.use) {
+  if (selected.use) {
     text(ctx, state.isTouch ? "✓ · Usar" : "E · Usar", dx, y + h - 20, { size: 10, color: COLORS.accent });
   }
 }
@@ -368,7 +400,10 @@ function drawDiscovery(ctx, state, x, y, w) {
     return;
   }
   state.ui.index = Math.min(state.ui.index, entries.length - 1);
-  menuList(ctx, entries.map((entry) => ({ label: entry.found ? `● ${entry.name}` : `○ ${entry.name}` })), state.ui.index, x, y, Math.min(300, w / 2), { row: 20, size: 10 });
+  const rows = 11;
+  const first = clamp(state.ui.index - 5, 0, Math.max(0, entries.length - rows));
+  const shown = entries.slice(first, first + rows).map((entry) => ({ label: entry.found ? `● ${entry.name}` : `○ ${entry.name}` }));
+  menuList(ctx, shown, state.ui.index - first, x, y, Math.min(300, w / 2), { row: 20, size: 10 });
   const selected = entries[state.ui.index];
   const dx = x + Math.min(310, w / 2 + 10);
   text(ctx, selected.found ? selected.name : "Sin registrar", dx, y, { size: 12, color: COLORS.accent, weight: "bold" });
@@ -376,19 +411,14 @@ function drawDiscovery(ctx, state, x, y, w) {
 }
 
 function drawSettings(ctx, state, x, y) {
-  const settings = state.settings;
-  const rows = [
-    ["Velocidad del texto", ["Lenta", "Normal", "Rápida"][settings.textSpeed === 24 ? 0 : settings.textSpeed === 48 ? 1 : 2]],
-    ["Pistas en pantalla", settings.hints ? "Sí" : "No"],
-    ["Sacudida de pantalla", settings.screenShake ? "Sí" : "No"],
-  ];
+  const rows = SETTING_ROWS.map((row) => [row.label, settingLabel(state.settings, row)]);
   state.ui.index = Math.min(state.ui.index, rows.length);
   rows.forEach(([label, value], index) => {
-    text(ctx, label, x + 10, y + index * 28, { size: 11, color: state.ui.index === index ? COLORS.accent : COLORS.text });
-    text(ctx, value, x + 320, y + index * 28, { size: 11, color: state.ui.index === index ? COLORS.cyan : COLORS.dim });
-    if (state.ui.index === index) text(ctx, state.isTouch ? "‹ ✓ ›" : "‹ E ›", x + 420, y + index * 28, { size: 10, color: COLORS.cyan });
+    text(ctx, label, x + 10, y + index * 22, { size: 11, color: state.ui.index === index ? COLORS.accent : COLORS.text });
+    text(ctx, value, x + 320, y + index * 22, { size: 11, color: state.ui.index === index ? COLORS.cyan : COLORS.dim });
+    if (state.ui.index === index) text(ctx, state.isTouch ? "‹ ✓ ›" : "‹ E ›", x + 420, y + index * 22, { size: 10, color: COLORS.cyan });
   });
-  text(ctx, "Volver", x + 10, y + rows.length * 28, { size: 11, color: state.ui.index === rows.length ? COLORS.accent : COLORS.text });
+  text(ctx, "Volver", x + 10, y + rows.length * 22, { size: 11, color: state.ui.index === rows.length ? COLORS.accent : COLORS.text });
 }
 
 function drawHelp(ctx, x, y, isTouch) {
@@ -397,16 +427,17 @@ function drawHelp(ctx, x, y, isTouch) {
     ["Botón de acción", "Interactuar y avanzar diálogos"],
     ["☰", "Pausa, diario, inventario y guardado"],
     ["↑ ↓ ← → ✓ ✕", "Navegar menús y elegir opciones"],
-    ["Combate", "Escribí comandos abajo; el joystick esquiva patrones"],
+    ["Terminal", "Escribí o tocá comandos; el joystick esquiva"],
   ] : [
     ["WASD / Flechas", "Caminar por el mapa"],
     ["E / Enter / Espacio", "Interactuar y avanzar diálogos"],
-    ["J", "Diario de misiones"],
+    ["J", "Cuaderno de comandos"],
     ["I", "Inventario y objetos"],
     ["K", "Registro de descubrimientos"],
     ["P", "Guardar y cargar"],
     ["ESC", "Pausa y config"],
-    ["Combate", "Escribí comandos, Enter para enviar; en el patrón, WASD para esquivar"],
+    ["Terminal", "Enter envía · Tab completa · ESC sale"],
+    ["Peleas", "WASD y Espacio esquivan · J K L tocan"],
   ];
   rows.forEach(([key, description], index) => {
     text(ctx, key, x, y + index * 22, { size: 10, color: COLORS.accent });
@@ -417,49 +448,63 @@ function drawHelp(ctx, x, y, isTouch) {
 function drawTransition(ctx, state) {
   const transition = state.ui.transition;
   if (!transition) return;
-  rect(ctx, 0, 0, VIEW.w, VIEW.h, "rgba(3,7,11,0.92)");
-  panel(ctx, 70, 70, VIEW.w - 140, VIEW.h - 140, { alpha: 0.98 });
-  text(ctx, `CAPÍTULO ${transition.chapter}`, 100, 100, { size: 12, color: COLORS.accent, weight: "bold" });
-  text(ctx, transition.title, 100, 132, { size: 24, color: COLORS.text, weight: "bold" });
-  text(ctx, transition.subtitle, 100, 172, { size: 11, color: COLORS.cyan });
-  divider(ctx, 100, 200, VIEW.w - 200);
+  rect(ctx, 0, 0, VIEW.w, VIEW.h, "rgba(8,5,6,0.94)");
+  panel(ctx, 70, 36, VIEW.w - 140, VIEW.h - 72, { alpha: 0.98 });
+  text(ctx, transition.kicker ?? `CAPÍTULO ${transition.chapter}`, 100, 56, { size: 12, color: COLORS.accent, weight: "bold" });
+  text(ctx, transition.title, 100, 78, { size: 24, color: COLORS.text, weight: "bold" });
+  text(ctx, transition.subtitle, 100, 114, { size: 11, color: COLORS.cyan });
+  divider(ctx, 100, 136, VIEW.w - 200);
   transition.lines.forEach((line, index) => {
-    wrapped(ctx, line, 100, 220 + index * 44, VIEW.w - 200, { size: 12, color: COLORS.dim, gap: 18 });
+    wrapped(ctx, line, 100, 154 + index * 44, VIEW.w - 200, { size: 12, color: COLORS.dim, gap: 18 });
   });
   if (transition.hint && state.settings?.hints) {
-    wrapped(ctx, transition.hint, 100, VIEW.h - 150, VIEW.w - 200, { size: 10, color: COLORS.cyan, gap: 14 });
+    wrapped(ctx, transition.hint, 100, 250, VIEW.w - 200, { size: 10, color: COLORS.cyan, gap: 14 });
   }
-  text(ctx, state.isTouch ? "Tocá para continuar" : "E / Enter · continuar", 100, VIEW.h - 118, { size: 10, color: COLORS.accent });
+  if (transition.reward) text(ctx, transition.reward, 100, 262, { size: 13, color: COLORS.accent, weight: "bold" });
+  text(ctx, state.isTouch ? "Tocá para continuar" : "E / Enter · continuar", 100, 296, { size: 10, color: COLORS.accent });
 }
 
 export function renderWorld(ctx, state) {
   const mood = MOODS[state.scene.visual.mood] ?? MOODS.warm;
+  const outdoor = state.scene.visual.outdoor;
+  const night = isNight(state.run);
   ctx.clearRect(0, 0, VIEW.w, VIEW.h);
-  rect(ctx, 0, 0, VIEW.w, VIEW.h, mood.ambient < 0.5 ? "#0b1119" : "#141a1d");
+  rect(ctx, 0, 0, VIEW.w, VIEW.h, COLORS.ink);
 
   ctx.save();
+  ctx.scale(WORLD_ZOOM, WORLD_ZOOM);
   ctx.translate(-Math.round(state.camera.x), -Math.round(state.camera.y));
   for (const zoneRect of state.scene.zones) {
-    drawTiled(ctx, zoneRect.tile, zoneRect.x, zoneRect.y, zoneRect.w, zoneRect.h);
+    drawTiled(ctx, tileName(state, zoneRect.tile), zoneRect.x, zoneRect.y, zoneRect.w, zoneRect.h);
+  }
+  // Las paredes van antes que su decorado: ventanas y carteles quedan encima.
+  for (const entity of state.scene.entities) {
+    if (entity.type === "wall") drawEntity(ctx, state, entity);
   }
   for (const item of state.scene.decor) {
-    drawFrame(ctx, item.tile, item.x, item.y, item.w, item.h);
+    drawFrame(ctx, tileName(state, item.tile), item.x, item.y, item.w, item.h);
   }
-  drawSigns(ctx, state.scene.visual.signs);
   const drawables = [
-    ...state.scene.entities.filter((entity) => !entity.isNpc),
+    ...state.scene.entities.filter((entity) => entity.type !== "wall"),
     ...state.npcs.filter((npc) => isNpcVisible(npc, state.gameCtx)),
     state.player,
   ].sort((a, b) => (a.y + a.h) - (b.y + b.h));
-  for (const entity of drawables) drawEntity(ctx, entity, state.camera, state.gameCtx);
+  for (const entity of drawables) drawEntity(ctx, state, entity);
+  drawAir(ctx, state);
   drawInteractionHints(ctx, state);
   ctx.restore();
 
-  drawDarkness(ctx, state);
-  ctx.fillStyle = mood.tint;
-  ctx.fillRect(0, 0, VIEW.w, VIEW.h);
+  if (outdoor && !night) {
+    drawSunset(ctx, state);
+  } else {
+    drawDarkness(ctx, state, outdoor ? "rgba(7,4,14,0.56)" : undefined);
+    ctx.fillStyle = mood.tint;
+    ctx.fillRect(0, 0, VIEW.w, VIEW.h);
+  }
+  if (outdoor && night) drawNight(ctx, state);
   vignette(ctx, VIEW.w, VIEW.h, mood.vignette);
-  scanlines(ctx, VIEW.w, VIEW.h, 0.07);
+  scanlines(ctx, VIEW.w, VIEW.h, 0.05);
+  drawTargetMarker(ctx, state);
   drawHud(ctx, state);
   drawDialogue(ctx, state);
   drawMenu(ctx, state);

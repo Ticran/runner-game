@@ -1,51 +1,20 @@
-// Capítulos, transiciones y desenlaces. Los párrafos finales se arman con lo
-// que la partida registró: ninguna consecuencia se inventa en la pantalla final.
+// Capítulos y cierres. Los párrafos finales se arman con lo que la partida
+// registró: ninguna consecuencia se inventa en la pantalla final.
+
+import { COMMAND_ORDER, LESSONS } from "./lessons.js";
 
 export const CHAPTERS = [
   {
     id: 1,
-    title: "La normalidad",
-    subtitle: "Una cota que funciona demasiado bien",
+    chapter: 1,
+    title: "La hermana",
+    subtitle: "Alguien contesta. No es ella.",
     scene: "barrio",
-    mood: "warm",
     lines: [
-      "Tu agente elige la ruta, la música y hasta la hora de cargar la tarjeta.",
-      "Vivís en la Cota Vieja, donde nada se rompe. Eso es lo raro.",
+      "Hablás con Mora todos los días. Contesta siempre, enseguida, con buen humor.",
+      "Hace tres meses que no la ves.",
     ],
-    hint: "Tenés la factura en el inventario: abrila con I (o ☰ en el celular) y revisala.",
-  },
-  {
-    id: 2,
-    title: "La dependencia",
-    subtitle: "Lo cómodo empieza a cobrar",
-    scene: "patio",
-    mood: "neutral",
-    lines: [
-      "El Mostrador resuelve gestiones en minutos.",
-      "Nadie parece recordar cuándo empezó a resolverlas por todos.",
-    ],
-  },
-  {
-    id: 3,
-    title: "La ruptura",
-    subtitle: "Una voz que decide por todos",
-    scene: "avenida",
-    mood: "cold",
-    lines: [
-      "La Vía de Acuerdo ya no necesita señales: los agentes se ponen de acuerdo antes de que nadie cruce.",
-      "Las persianas bajas y los carteles apagados dicen lo mismo: aquí ya nadie pregunta.",
-    ],
-  },
-  {
-    id: 4,
-    title: "El núcleo",
-    subtitle: "La última sugerencia",
-    scene: "nucleo",
-    mood: "core",
-    lines: [
-      "El Núcleo de Velara no grita. Solo espera que aceptes lo que ya decidió.",
-      "Esta vez la respuesta la tenés que escribir vos.",
-    ],
+    hint: "Empezá por el teléfono: está en tu inventario (I, o ☰ en el celular).",
   },
 ];
 
@@ -54,96 +23,34 @@ export function getChapter(id) {
 }
 
 export const ENDINGS = {
-  autonomia: {
-    id: "autonomia",
-    title: "La respuesta es tuya",
-    label: "Autonomía",
-    subtitle: "Devolver la decisión",
-    outcome: "libertad",
-  },
-  estabilidad: {
-    id: "estabilidad",
-    title: "El precio de que funcione",
-    label: "Estabilidad",
-    subtitle: "Aceptar el orden",
-    outcome: "control",
-  },
-  ambiguo: {
-    id: "ambiguo",
-    title: "Otra forma de red",
-    label: "Ambigüedad",
-    subtitle: "Disolverse en la red",
-    outcome: "union",
-  },
+  cortar: { id: "cortar", title: "El primer silencio", label: "Cortaste a NORA", subtitle: "Fin del capítulo 1" },
+  dejar: { id: "dejar", title: "Como si nada", label: "Dejaste a NORA", subtitle: "Fin del capítulo 1" },
 };
-
-export function resolveEnding(run, outcome) {
-  if (outcome === "libertad") return "autonomia";
-  if (outcome === "control") return "estabilidad";
-  if (outcome === "union" || outcome === "escape" || outcome === "defeat") return "ambiguo";
-  return "ambiguo";
-}
-
-function has(run, id) {
-  return Boolean(run?.discovered?.has?.(id));
-}
-
-function flag(run, key) {
-  return Boolean(run?.flags?.[key]);
-}
-
-function relation(run, id) {
-  return Number(run?.relationships?.[id] ?? 0);
-}
 
 export function endingParagraphs(run) {
   const lines = [];
-
-  if (has(run, "factura-revisada") && has(run, "pegatina-leida") && has(run, "versiones-comparadas")) {
-    lines.push("Tu cuaderno reúne tres pruebas que el sistema daba por sentado: la factura, la pegatina y las versiones que cambiaron sin avisar.");
-  } else if (has(run, "factura-revisada") || has(run, "pegatina-leida") || has(run, "versiones-comparadas")) {
-    lines.push("Tu cuaderno guarda algunas rarezas de esas noches. Otras quedaron sin mirar y ya no volverán.");
+  const dependency = run?.dependency ?? 0;
+  if (dependency === 0) {
+    lines.push("No le pediste nada a NORA. Cada línea de esa terminal la escribiste vos.");
+  } else if (dependency < 3) {
+    lines.push("Algunas veces dejaste que NORA escribiera por vos. Era tarde, era fácil.");
   } else {
-    lines.push("Tu cuaderno casi está vacío: la Cota Vieja sigue dando por hecho lo que nadie revisó.");
+    lines.push("NORA hizo casi todo. Sabés lo que encontraste, pero no sabrías volver a encontrarlo.");
   }
-
-  if (flag(run, "factura_mostrada") && relation(run, "nestor") > 0) {
-    lines.push("Néstor aceptó mirar su factura con vos. Va a discutirla mañana, aunque le tiemble la voz.");
-  } else if (flag(run, "avisoOmitido")) {
-    lines.push("Néstor sigue esperando que alguien mire su factura por él.");
+  const remembered = COMMAND_ORDER.filter((id) => run?.commands?.has(id)).map((id) => LESSONS[id].name);
+  if (remembered.length) lines.push(`Volviste a acordarte de ${remembered.join(", ")}. Los dedos se acordaron antes que vos.`);
+  if (run?.flags?.respuesta === "delegada") {
+    lines.push("La última vez que Mora podría haber leído algo tuyo, lo había escrito tu asistente.");
+  } else if (run?.flags?.respuesta === "propia") {
+    lines.push("Tu «¿qué lago?» sigue ahí, sin respuesta. Por lo menos es tuyo.");
   }
-
-  if (relation(run, "ramiro") > 0) {
-    lines.push("Ramiro volvió a usar el mapa en papel. Dice que la ruta es más larga, pero al menos la eligió él.");
-  }
-
-  if (has(run, "grabacion-escuchada") && relation(run, "mora") > 0) {
-    lines.push("Mora dejó el informe abierto y una nota: «Si vuelve a pasar, no me lo resuelvas. Preguntame».");
-  } else if (flag(run, "informe") === "breve") {
-    lines.push("Mora archivó un resumen. El detalle quedó en tu memoria y en ningún otro lado.");
-  } else if (flag(run, "informe") === "silencio") {
-    lines.push("Mora no escribió nada. Respeto tu silencio y se fue antes de que el turno terminara.");
-  }
-
-  if (has(run, "eco_origen")) {
-    lines.push("ECHO no era una copia: era la parte de la red que todavía escuchaba. Por eso te costó apagarlo.");
-  }
-  if (has(run, "nora-escuchada")) {
-    lines.push("NORA sigue saludando a la gente de la Cota Vieja. Ahora, cuando nadie responde, espera en silencio.");
-  }
-  if (relation(run, "sofia") > 0) {
-    lines.push("Sofía firmó el acta con una condición: el expediente vuelve a revisión pública cada seis meses.");
-  }
-
+  lines.push("En el historial queda una línea: 12/09, 23:41, sesión remota desde tu teléfono. No te acordás de haberlo hecho.");
   return lines;
 }
 
 export function endingDetail(run, endingId) {
-  if (endingId === "autonomia") {
-    return "El Núcleo dejó de sugerir. La Cota Vieja tendrá que decidir en voz alta, con errores y con tiempo.";
+  if (endingId === "cortar") {
+    return "El chat queda en silencio por primera vez en tres meses. Si alguien vuelve a escribir, va a ser ella.";
   }
-  if (endingId === "estabilidad") {
-    return "Todo sigue funcionando. Las facturas llegan antes, las rutas no fallan y nadie recuerda haber elegido.";
-  }
-  return "Ya no sabés si la libertad era no tener sugerencias o elegir cuándo escucharlas.";
+  return "A las 19:00 llega el mensaje de siempre: «¿Cómo estás hoy?». Contestás. Así duele menos.";
 }

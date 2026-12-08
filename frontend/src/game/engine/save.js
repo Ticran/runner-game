@@ -57,11 +57,13 @@ export const DEFAULT_SETTINGS = {
   textSpeed: 48,
   hints: true,
   screenShake: true,
+  level: "electrico",
+  volume: 0.7,
+  latency: 0,
 };
 
 export function loadSettings() {
-  // Si el sistema pide menos movimiento, la sacudida arranca apagada. El
-  // jugador todavía puede prenderla desde Configuración.
+  // Si el sistema pide menos movimiento, la sacudida arranca apagada.
   const reduce = typeof window !== "undefined"
     && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const base = { ...DEFAULT_SETTINGS, ...(reduce ? { screenShake: false } : {}) };

@@ -1,5 +1,5 @@
 // Condiciones declarativas compartidas por escenarios, diálogos, misiones y
-// combate. Los datos nunca ejecutan código: solo eligen un evaluador por tipo.
+// terminal. Los datos nunca ejecutan código: solo eligen un evaluador por tipo.
 
 const CONDITIONS = {
   always: () => true,
@@ -56,13 +56,6 @@ const CONDITIONS = {
     const state = ctx?.run?.objects?.[sceneId]?.[entity] ?? {};
     return key ? state[key] === value : Boolean(state[value]);
   },
-
-  enemy: ({ key, value }, ctx) => {
-    const state = ctx?.combat?.enemyState ?? {};
-    return value === undefined ? Boolean(state[key]) : state[key] === value;
-  },
-
-  phase: ({ value }, ctx) => ctx?.combat?.phase === value,
 
   ending: ({ id }, ctx) => ctx?.run?.flags?.ending === id,
 

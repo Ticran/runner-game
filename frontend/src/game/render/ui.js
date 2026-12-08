@@ -3,19 +3,21 @@
 
 import { wrapSegment } from "../engine/messages.js";
 
+// Afiche fotocopiado: negro, hueso y rojo. Ocre para las luces, violeta NORA.
 export const COLORS = {
-  ink: "#0b1116",
-  panel: "#101b22",
-  panelSoft: "#16242c",
-  edge: "#3d5a60",
-  edgeBright: "#7fbfb4",
-  text: "#e7eee7",
-  dim: "#91a6a6",
-  accent: "#f2c879",
-  cyan: "#6fd3c4",
-  magenta: "#c58ab4",
-  alert: "#e06b6b",
-  green: "#8fc79c",
+  ink: "#0c0a0b",
+  panel: "#131012",
+  panelSoft: "#1d181a",
+  edge: "#57463f",
+  edgeBright: "#d9cdb4",
+  text: "#ece3cf",
+  dim: "#9d9082",
+  accent: "#e8ab3f",
+  cyan: "#cbb994",
+  magenta: "#b48ae0",
+  alert: "#ee5246",
+  green: "#a2bd6c",
+  blood: "#8e231d",
 };
 
 export function rect(ctx, x, y, w, h, color) {
@@ -57,7 +59,7 @@ export function text(ctx, value, x, y, options = {}) {
   ctx.textAlign = options.align ?? "left";
   ctx.textBaseline = options.baseline ?? "top";
   if (options.shadow !== false) {
-    ctx.fillStyle = options.shadowColor ?? "#05090c";
+    ctx.fillStyle = options.shadowColor ?? "#060405";
     ctx.fillText(String(value ?? ""), Math.round(x) + 1, Math.round(y) + 1);
   }
   ctx.fillStyle = options.color ?? COLORS.text;
@@ -82,7 +84,7 @@ export function wrapped(ctx, value, x, y, width, options = {}) {
 
 export function bar(ctx, x, y, w, h, value, max, options = {}) {
   const ratio = Math.max(0, Math.min(1, max > 0 ? value / max : 0));
-  rect(ctx, x, y, w, h, options.back ?? "#26343a");
+  rect(ctx, x, y, w, h, options.back ?? "#2c2224");
   rect(ctx, x + 1, y + 1, Math.max(0, (w - 2) * ratio), h - 2, options.fill ?? COLORS.cyan);
   border(ctx, x, y, w, h, options.edge ?? COLORS.edge);
 }
@@ -94,7 +96,7 @@ export function menuList(ctx, options, index, x, y, width, config = {}) {
     const label = typeof option === "string" ? option : option.label;
     const selected = i === index;
     if (selected) {
-      rect(ctx, x, y + i * row, width, row, config.activeBg ?? "#24444a");
+      rect(ctx, x, y + i * row, width, row, config.activeBg ?? "#4f1c19");
       text(ctx, "›", x + 5, y + i * row + 3, { size, color: COLORS.cyan });
     }
     text(ctx, label, x + (selected ? 17 : 10), y + i * row + 3, {
@@ -120,7 +122,7 @@ export function scanlines(ctx, width, height, alpha = 0.08) {
   ctx.restore();
 }
 
-export function vignette(ctx, width, height, color = "rgba(4,8,12,0.5)") {
+export function vignette(ctx, width, height, color = "rgba(8,4,6,0.5)") {
   const gradient = ctx.createRadialGradient(width / 2, height / 2, height * 0.28, width / 2, height / 2, height * 0.86);
   gradient.addColorStop(0, "rgba(0,0,0,0)");
   gradient.addColorStop(1, color);

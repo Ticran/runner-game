@@ -1,7 +1,7 @@
 // Estado de una partida. Todo lo que vive acá es serializable: los Sets y Maps
 // se convierten a arrays en save.js y se reconstruyen al cargar.
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 6;
 
 export function createRun() {
   return {
@@ -9,31 +9,27 @@ export function createRun() {
     startedAt: Date.now(),
     chapter: 1,
     sceneId: "barrio",
-    player: { x: 700, y: 500, facing: "up" },
+    player: { x: 440, y: 214, facing: "left" },
     flags: {},
     discovered: new Set(),
     revealed: new Set(),
     actions: new Set(),
-    // La historia arranca con la factura en el bolsillo: el objeto tiene que
-    // existir desde el principio para que el jugador pueda revisarlo.
-    items: new Map([["factura", 1]]),
-    commands: new Set([
-      "ayuda", "estado", "analizar", "hablar", "esperar", "proteger", "usar",
-    ]),
+    items: new Map([["telefono", 1]]),
+    // Comandos que Lee ya recordó: desbloquean la terminal y el cuaderno (J).
+    commands: new Set(),
     quests: {},
     npc: {},
     relationships: {},
     objects: {},
-    history: ["Llegás a la Cota Vieja con la factura en el bolsillo."],
+    // Estado de cada computadora y cuántas veces se delegó en NORA (0 a 5).
+    terminals: {},
+    dependency: 0,
+    history: ["Llegás a la Cota Vieja con el teléfono en la mano."],
   };
 }
 
 export function hasItem(run, id, amount = 1) {
   return (run?.items?.get?.(id) ?? 0) >= amount;
-}
-
-export function knowsCommand(run, id) {
-  return Boolean(run?.commands?.has?.(id));
 }
 
 export function isDiscovered(run, id) {
@@ -50,6 +46,8 @@ export function addHistory(run, text) {
   if (run.history.length > 80) run.history.shift();
 }
 
+const copy = (value) => JSON.parse(JSON.stringify(value ?? {}));
+
 export function serializeRun(run) {
   return {
     version: SAVE_VERSION,
@@ -63,10 +61,12 @@ export function serializeRun(run) {
     actions: [...run.actions],
     items: [...run.items],
     commands: [...run.commands],
-    quests: JSON.parse(JSON.stringify(run.quests ?? {})),
-    npc: JSON.parse(JSON.stringify(run.npc ?? {})),
+    quests: copy(run.quests),
+    npc: copy(run.npc),
     relationships: { ...run.relationships },
-    objects: JSON.parse(JSON.stringify(run.objects ?? {})),
+    objects: copy(run.objects),
+    terminals: copy(run.terminals),
+    dependency: run.dependency,
     history: [...(run.history ?? [])],
   };
 }
@@ -83,11 +83,13 @@ export function hydrateRun(data) {
   run.revealed = new Set(data.revealed ?? []);
   run.actions = new Set(data.actions ?? []);
   run.items = new Map(data.items ?? []);
-  run.commands = new Set(data.commands ?? run.commands);
-  run.quests = JSON.parse(JSON.stringify(data.quests ?? {}));
-  run.npc = JSON.parse(JSON.stringify(data.npc ?? {}));
+  run.commands = new Set(data.commands ?? []);
+  run.quests = copy(data.quests);
+  run.npc = copy(data.npc);
   run.relationships = { ...(data.relationships ?? {}) };
-  run.objects = JSON.parse(JSON.stringify(data.objects ?? {}));
+  run.objects = copy(data.objects);
+  run.terminals = copy(data.terminals);
+  run.dependency = Number(data.dependency) || 0;
   run.history = [...(data.history ?? [])];
   return run;
 }

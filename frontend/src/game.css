@@ -1,11 +1,11 @@
 :root {
-  --ink: #070c10;
-  --panel: #101c23;
-  --edge: #3d5a60;
-  --bright: #8fd0c5;
-  --accent: #f2c879;
-  --text: #e7eee7;
-  --dim: #93a8a8;
+  --ink: #0c0a0b;
+  --panel: #161113;
+  --edge: #57463f;
+  --bright: #d9cdb4;
+  --accent: #e8ab3f;
+  --text: #ece3cf;
+  --dim: #9d9082;
 }
 
 * {
@@ -28,9 +28,9 @@ body {
 body {
   -webkit-text-size-adjust: 100%;
   background:
-    radial-gradient(ellipse at 20% 0%, rgba(242, 200, 121, 0.07), transparent 45%),
-    radial-gradient(ellipse at 80% 100%, rgba(111, 211, 196, 0.07), transparent 50%),
-    #070b0f;
+    radial-gradient(ellipse at 20% 0%, rgba(232, 171, 63, 0.07), transparent 45%),
+    radial-gradient(ellipse at 80% 100%, rgba(217, 205, 180, 0.07), transparent 50%),
+    #080607;
   color: var(--text);
   font-family: ui-monospace, "SFMono-Regular", Consolas, "Courier New", monospace;
   -webkit-font-smoothing: none;
@@ -51,12 +51,12 @@ button {
   position: relative;
   width: min(100%, 1180px);
   padding: 7px;
-  border: 1px solid #2b4047;
-  background: linear-gradient(180deg, #0d171d, #080e13);
+  border: 1px solid #3a2a28;
+  background: linear-gradient(180deg, #150e10, #0b0809);
   box-shadow:
-    0 0 0 1px #04080b,
+    0 0 0 1px #050303,
     0 26px 80px rgba(0, 0, 0, 0.72),
-    inset 0 0 0 1px rgba(143, 208, 197, 0.06);
+    inset 0 0 0 1px rgba(217, 205, 180, 0.06);
 }
 
 .game-frame::before,
@@ -87,7 +87,7 @@ button {
   width: 100%;
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  background: #0b141a;
+  background: #0c0a0b;
 }
 
 .game-canvas {
@@ -107,21 +107,22 @@ button {
   display: grid;
   place-items: center;
   padding: clamp(12px, 3vw, 34px);
-  background: rgba(4, 8, 12, 0.86);
+  background: rgba(8, 5, 6, 0.86);
   backdrop-filter: blur(2px);
 }
 
 .title-screen {
-  background:
-    linear-gradient(90deg, rgba(7, 12, 16, 0.94), rgba(9, 19, 24, 0.82) 55%, rgba(5, 10, 14, 0.94)),
-    repeating-linear-gradient(0deg, rgba(143, 208, 197, 0.025) 0 2px, transparent 2px 6px);
+  background: #12080b url("./assets/title.png") center / cover no-repeat;
+  image-rendering: pixelated;
+  backdrop-filter: none;
+  justify-items: start;
 }
 
 .title-content {
   width: min(640px, 100%);
   padding: clamp(18px, 3vw, 36px);
   border-left: 2px solid var(--accent);
-  background: linear-gradient(90deg, rgba(16, 28, 35, 0.92), rgba(10, 18, 23, 0.35));
+  background: linear-gradient(90deg, rgba(18, 10, 12, 0.92), rgba(14, 8, 10, 0.35));
 }
 
 .screen-eyebrow {
@@ -134,17 +135,17 @@ button {
 
 .title-content h1 {
   margin: 0 0 16px;
-  color: #f4efe4;
+  color: #ece3cf;
   font-size: clamp(30px, 6.4vw, 66px);
   line-height: 0.94;
   letter-spacing: 0.08em;
-  text-shadow: 4px 4px 0 #0b1318, 0 0 26px rgba(242, 200, 121, 0.12);
+  text-shadow: 4px 4px 0 #8e231d, 0 0 26px rgba(232, 171, 63, 0.12);
 }
 
 .title-tagline {
   max-width: 54ch;
   margin: 0 0 22px;
-  color: #c7d2ce;
+  color: #d9cdb4;
   font-size: clamp(11px, 1.5vw, 14px);
   line-height: 1.7;
 }
@@ -164,9 +165,9 @@ button {
 .screen-button {
   min-width: 190px;
   padding: 9px 16px;
-  border: 1px solid #45616a;
+  border: 1px solid #6a4a44;
   border-bottom-width: 3px;
-  background: #14232b;
+  background: #1d1517;
   color: var(--text);
   font-size: clamp(11px, 1.4vw, 13px);
   letter-spacing: 0.04em;
@@ -177,7 +178,7 @@ button {
 
 .screen-button:hover,
 .screen-button:focus-visible {
-  background: #1d343d;
+  background: #3a1c1b;
   border-color: var(--bright);
   outline: none;
   transform: translateY(-1px);
@@ -185,12 +186,12 @@ button {
 
 .screen-button.primary {
   border-color: var(--accent);
-  background: #4a3b25;
-  color: #fff2d8;
+  background: #8e231d;
+  color: #fbf1dc;
 }
 
 .screen-button.primary:hover {
-  background: #634c2b;
+  background: #b0332a;
 }
 
 .screen-button:disabled {
@@ -200,7 +201,7 @@ button {
 
 .title-foot {
   margin: 20px 0 0;
-  color: #7d9292;
+  color: #a89a8a;
   font-size: clamp(9px, 1.1vw, 11px);
 }
 
@@ -212,7 +213,7 @@ button {
   border: 1px solid var(--edge);
   border-top: 3px solid var(--bright);
   background:
-    repeating-linear-gradient(0deg, rgba(143, 208, 197, 0.025) 0 2px, transparent 2px 7px),
+    repeating-linear-gradient(0deg, rgba(217, 205, 180, 0.025) 0 2px, transparent 2px 7px),
     #0f1b21;
   box-shadow: 8px 8px 0 rgba(0, 0, 0, 0.45);
 }
@@ -230,7 +231,7 @@ button {
   justify-content: space-between;
   gap: 8px;
   padding: 10px 0;
-  border-bottom: 1px solid #253940;
+  border-bottom: 1px solid #3a2a28;
   font-size: 12px;
 }
 
@@ -241,8 +242,8 @@ button {
 
 .setting-options button {
   padding: 5px 10px;
-  border: 1px solid #354e56;
-  background: #122028;
+  border: 1px solid #4a3632;
+  background: #191214;
   color: var(--dim);
   font-size: 11px;
   cursor: pointer;
@@ -250,8 +251,8 @@ button {
 
 .setting-options button.active {
   border-color: var(--accent);
-  background: #3b3120;
-  color: #ffe7bb;
+  background: #5a1d19;
+  color: #f6ddb0;
 }
 
 .controls-list {
@@ -264,7 +265,7 @@ button {
   display: flex;
   gap: 16px;
   padding: 7px 0;
-  border-bottom: 1px solid #21343b;
+  border-bottom: 1px solid #33262a;
   font-size: 11px;
 }
 
@@ -274,16 +275,16 @@ button {
 }
 
 .controls-list span {
-  color: #bccbc8;
+  color: #cfc4ae;
 }
 
 .end-screen {
-  background: rgba(3, 7, 11, 0.95);
+  background: rgba(8, 5, 6, 0.95);
 }
 
 .end-card h1 {
   margin: 0 0 14px;
-  color: #d9ede4;
+  color: #ece3cf;
   font-size: clamp(20px, 3.6vw, 32px);
   font-weight: 600;
 }
@@ -296,7 +297,7 @@ button {
 
 .ending-body p {
   margin: 0 0 11px;
-  color: #c3d0cd;
+  color: #cfc4ae;
   font-size: clamp(11px, 1.5vw, 13px);
   line-height: 1.7;
 }
@@ -338,7 +339,7 @@ button {
   border: 1px solid var(--edge);
   border-top: 3px solid var(--accent);
   background:
-    repeating-linear-gradient(0deg, rgba(143, 208, 197, 0.025) 0 2px, transparent 2px 7px),
+    repeating-linear-gradient(0deg, rgba(217, 205, 180, 0.025) 0 2px, transparent 2px 7px),
     #0f1b21;
   box-shadow: 10px 10px 0 rgba(0, 0, 0, 0.45);
   text-align: center;
@@ -346,13 +347,13 @@ button {
 
 .rotate-card h2 {
   margin: 4px 0 12px;
-  color: #f4efe4;
+  color: #ece3cf;
   font-size: clamp(22px, 4.6vh, 30px);
 }
 
 .rotate-card p {
   margin: 0 0 18px;
-  color: #c7d2ce;
+  color: #d9cdb4;
   font-size: 13px;
   line-height: 1.65;
 }
@@ -390,11 +391,11 @@ button {
   width: clamp(84px, 19vmin, 124px);
   aspect-ratio: 1;
   border-radius: 50%;
-  border: 1px solid rgba(143, 208, 197, 0.38);
+  border: 1px solid rgba(217, 205, 180, 0.38);
   background:
-    radial-gradient(circle at 50% 50%, rgba(143, 208, 197, 0.14), rgba(8, 16, 20, 0.55) 68%);
+    radial-gradient(circle at 50% 50%, rgba(217, 205, 180, 0.14), rgba(12, 8, 9, 0.55) 68%);
   box-shadow:
-    inset 0 0 0 6px rgba(7, 12, 16, 0.35),
+    inset 0 0 0 6px rgba(10, 6, 7, 0.35),
     0 8px 20px rgba(0, 0, 0, 0.35);
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
@@ -408,7 +409,7 @@ button {
   position: absolute;
   inset: 22%;
   border-radius: 50%;
-  border: 1px dashed rgba(143, 208, 197, 0.24);
+  border: 1px dashed rgba(217, 205, 180, 0.24);
 }
 
 .touch-joystick-knob {
@@ -418,8 +419,8 @@ button {
   width: 42%;
   aspect-ratio: 1;
   border-radius: 50%;
-  border: 1px solid rgba(201, 244, 229, 0.7);
-  background: radial-gradient(circle at 35% 30%, #9fe3d7, #3a7474 70%, #1a343a);
+  border: 1px solid rgba(236, 227, 207, 0.7);
+  background: radial-gradient(circle at 35% 30%, #e8ddc4, #8e231d 70%, #33100e);
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
   will-change: transform;
 }
@@ -440,10 +441,10 @@ button {
   min-width: clamp(48px, 11vmin, 64px);
   min-height: clamp(48px, 11vmin, 64px);
   padding: 0 10px;
-  border: 1px solid rgba(143, 208, 197, 0.55);
+  border: 1px solid rgba(217, 205, 180, 0.55);
   border-bottom-width: 3px;
   border-radius: 12px;
-  background: rgba(18, 34, 42, 0.82);
+  background: rgba(26, 18, 20, 0.82);
   color: var(--text);
   font: inherit;
   font-size: clamp(12px, 2.6vmin, 15px);
@@ -456,7 +457,7 @@ button {
 
 .touch-button:active {
   transform: translateY(1px);
-  background: rgba(35, 66, 76, 0.94);
+  background: rgba(70, 30, 28, 0.94);
 }
 
 .touch-button:disabled {
@@ -474,9 +475,9 @@ button {
   min-height: clamp(72px, 17vmin, 108px);
   padding: 8px;
   border-radius: 50%;
-  border-color: rgba(242, 200, 121, 0.72);
-  background: radial-gradient(circle at 35% 30%, rgba(242, 200, 121, 0.3), rgba(58, 44, 25, 0.92));
-  color: #ffe7bb;
+  border-color: rgba(232, 171, 63, 0.72);
+  background: radial-gradient(circle at 35% 30%, rgba(232, 171, 63, 0.3), rgba(58, 44, 25, 0.92));
+  color: #f6ddb0;
   font-size: clamp(11px, 2.3vmin, 14px);
   line-height: 1.15;
   text-align: center;
@@ -494,9 +495,9 @@ button {
   gap: 6px;
   max-width: min(94vw, 430px);
   padding: 7px;
-  border: 1px solid rgba(143, 208, 197, 0.24);
+  border: 1px solid rgba(217, 205, 180, 0.24);
   border-radius: 14px;
-  background: rgba(7, 15, 20, 0.74);
+  background: rgba(12, 8, 9, 0.74);
   backdrop-filter: blur(2px);
 }
 
@@ -509,7 +510,7 @@ button {
 
 .touch-nav-button.confirm {
   border-color: var(--bright);
-  color: #bff4e8;
+  color: #ece3cf;
 }
 
 .touch-nav-button.cancel {
@@ -526,7 +527,7 @@ button {
   padding: 6px 12px;
   border: 1px solid rgba(224, 107, 107, 0.5);
   border-radius: 999px;
-  background: rgba(8, 16, 20, 0.82);
+  background: rgba(12, 8, 9, 0.82);
   color: #ffd0d0;
   font-size: 11px;
   letter-spacing: 0.06em;
@@ -543,11 +544,11 @@ button {
   flex-wrap: wrap;
   gap: 4px;
   padding: 6px;
-  border: 1px solid rgba(111, 211, 196, 0.45);
-  border-top: 3px solid rgba(111, 211, 196, 0.7);
+  border: 1px solid rgba(217, 205, 180, 0.45);
+  border-top: 3px solid rgba(217, 205, 180, 0.7);
   border-radius: 4px;
   background:
-    repeating-linear-gradient(0deg, rgba(143, 208, 197, 0.03) 0 2px, transparent 2px 7px),
+    repeating-linear-gradient(0deg, rgba(217, 205, 180, 0.03) 0 2px, transparent 2px 7px),
     rgba(8, 20, 26, 0.97);
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
   pointer-events: auto;
@@ -574,9 +575,9 @@ button {
   min-width: 0;
   height: 38px;
   padding: 0 10px;
-  border: 1px solid rgba(111, 211, 196, 0.45);
+  border: 1px solid rgba(217, 205, 180, 0.45);
   border-radius: 3px;
-  background: #0a161c;
+  background: #100b0c;
   color: var(--text);
   font: inherit;
   font-size: 16px;
@@ -593,8 +594,8 @@ button {
   border: 1px solid var(--accent);
   border-bottom-width: 3px;
   border-radius: 4px;
-  background: #4a3b25;
-  color: #fff2d8;
+  background: #8e231d;
+  color: #fbf1dc;
   font: inherit;
   font-size: 13px;
   cursor: pointer;
@@ -619,10 +620,10 @@ button {
   flex: 0 0 auto;
   min-height: 30px;
   padding: 0 10px;
-  border: 1px solid #354e56;
+  border: 1px solid #4a3632;
   border-radius: 999px;
-  background: #122028;
-  color: #b9cfcc;
+  background: #191214;
+  color: #cfc4ae;
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -630,7 +631,7 @@ button {
 }
 
 .combat-chip:active {
-  background: #24444a;
+  background: #4f1c19;
   color: var(--text);
 }
 
@@ -671,7 +672,7 @@ button {
     height: 100%;
     padding: 0;
     border: 0;
-    background: #05090d;
+    background: #060405;
     box-shadow: none;
   }
 
@@ -802,8 +803,56 @@ button {
     place-items: center;
     padding: 24px;
     background:
-      radial-gradient(ellipse at 30% 0%, rgba(242, 200, 121, 0.08), transparent 55%),
-      radial-gradient(ellipse at 80% 100%, rgba(111, 211, 196, 0.08), transparent 55%),
-      #070b0f;
+      radial-gradient(ellipse at 30% 0%, rgba(232, 171, 63, 0.08), transparent 55%),
+      radial-gradient(ellipse at 80% 100%, rgba(217, 205, 180, 0.08), transparent 55%),
+      #080607;
   }
+}
+
+/* Pelea: el dash a la derecha, los tres trastes abajo. */
+.touch-dash {
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(26px, env(safe-area-inset-bottom));
+  min-width: clamp(72px, 20vmin, 100px);
+  min-height: clamp(72px, 20vmin, 100px);
+  border-radius: 50%;
+  border-color: #e8b04a;
+}
+
+.touch-frets {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  gap: 4vw;
+}
+
+.touch-fret {
+  width: 22vw;
+  max-width: 160px;
+  min-height: clamp(60px, 18vmin, 90px);
+  font-size: 22px;
+  border-width: 3px;
+}
+
+.fret-0 { border-color: #e0603c; }
+.fret-1 { border-color: #e8b04a; }
+.fret-2 { border-color: #6fd0c4; }
+
+.touch-retry {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* La portada deja libre la derecha, donde está dibujado él. */
+.title-screen .title-content {
+  width: min(640px, 62%);
 }

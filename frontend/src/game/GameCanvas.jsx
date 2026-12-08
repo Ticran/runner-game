@@ -3,23 +3,30 @@
 // este closure, así que guardar y cargar no depende de re-renders de React.
 
 import { useEffect, useRef, useState } from "react";
-import { VIEW } from "./engine/config.js";
-import { clamp, createPlayer, findInteractable, moveEntity, updateCamera } from "./engine/movement.js";
+import { VIEW, WORLD_VIEW } from "./engine/config.js";
+import { clamp, createPlayer, findInteractable, initialCamera, moveEntity, updateCamera } from "./engine/movement.js";
 import { createMessages, openMessages, updateMessages, advanceMessages, closeMessages } from "./engine/messages.js";
 import { createMenu, moveMenu, confirmInteraction, closeMenu, availableActions, startInteraction } from "./engine/interactions.js";
 import { openDecision, confirmDecision } from "./engine/decisions.js";
 import { createNpcRuntimes, updateNpcs } from "./engine/npcs.js";
 import { applyEffects } from "./engine/effects.js";
-import { ensureQuestState, updateQuests, currentObjective, questLog, questRewards } from "./content/quests.js";
+import { ensureQuestState, updateQuests, currentObjective } from "./content/quests.js";
 import { getItem, inventoryList, useItem } from "./content/items.js";
 import { discoveryEntries } from "./content/discoveries.js";
-import { getChapter, resolveEnding } from "./content/story.js";
-import { getEncounter } from "./content/encounters.js";
-import { createCombatRuntime, updateCombat, submitCommand, appendTerminalKey } from "./engine/combat.js";
+import { getChapter } from "./content/story.js";
+import { COMMAND_ORDER, LESSONS, MEMORIES, PRACTICE_MACHINE } from "./content/lessons.js";
+import { getMachine } from "./content/terminals/index.js";
+import { openSession, submitLine, completeInput, recallCommand, currentGoal, offerFor, startAttack, resolveAttack, canEase } from "./engine/session.js";
+import { updateFight, pressLane } from "./engine/fight.js";
+import { SONGS } from "./content/songs.js";
+import * as audio from "./engine/audio.js";
+import { SETTING_ROWS, stepSetting } from "./engine/settings.js";
+import { listNames } from "./engine/shell.js";
 import { saveGame, loadGame } from "./engine/save.js";
 import { getScene } from "./scenes/index.js";
 import { renderWorld, menuLayout, promptLayout } from "./render/world.js";
-import { renderCombat } from "./render/combat.js";
+import { renderTerminal } from "./render/terminal.js";
+import { isNight } from "./render/ambience.js";
 import { ensureArt } from "./art/gameAtlas.js";
 import TouchControls from "./TouchControls.jsx";
 import "./content/decisions.js";
@@ -31,7 +38,24 @@ const MOVE_KEYS = {
   KeyD: [1, 0], ArrowRight: [1, 0],
 };
 const CONFIRM = new Set(["KeyE", "Enter", "Space"]);
-const PREVENT = new Set([...Object.keys(MOVE_KEYS), "KeyE", "Enter", "Space", "Tab", "Escape", "Backspace"]);
+const LANE_KEYS = { KeyJ: 0, KeyK: 1, KeyL: 2 };
+const SCENE_SONGS = { barrio: "barrio", cafeteria: "barrio", depto: "vigilia" };
+const PREVENT = new Set([...Object.keys(MOVE_KEYS), "KeyE", "Enter", "Space", "Tab", "Escape", "Backspace", "PageUp", "PageDown"]);
+const MAX_INPUT = 80;
+const commandList = (run) => COMMAND_ORDER.filter((id) => run.commands.has(id));
+
+// La escena de un recuerdo usa el mismo cartel que el capítulo.
+function memoryCard(id) {
+  const memory = MEMORIES[id];
+  return {
+    kicker: "UN RECUERDO",
+    title: memory.title,
+    subtitle: memory.subtitle,
+    lines: memory.lines,
+    reward: `Recordaste: ${memory.commands.map((command) => LESSONS[command].name).join(" · ")}`,
+    timer: 0,
+  };
+}
 
 function buildState(run, settings, isTouch) {
   ensureQuestState(run);
@@ -39,14 +63,11 @@ function buildState(run, settings, isTouch) {
   const player = createPlayer({ ...scene.spawn, ...run.player });
   player.x = clamp(player.x, 0, scene.world.w - player.w);
   player.y = clamp(player.y, 0, scene.world.h - player.h);
-  const camera = {
-    x: clamp(player.x - VIEW.w / 2, 0, Math.max(0, scene.world.w - VIEW.w)),
-    y: clamp(player.y - VIEW.h / 2, 0, Math.max(0, scene.world.h - VIEW.h)),
-  };
+  const camera = initialCamera(player, WORLD_VIEW, scene.world);
   const messages = createMessages(settings.textSpeed);
   const menu = createMenu();
   const npcs = createNpcRuntimes(scene, run);
-  const pending = { messages: [], dialogue: null, decision: null, combat: null, travel: null, ending: null };
+  const pending = { messages: [], dialogue: null, decision: null, terminal: null, travel: null, ending: null, memory: null };
   const ctx = {
     run,
     scene,
@@ -54,10 +75,7 @@ function buildState(run, settings, isTouch) {
     menu,
     messages,
     pending,
-    combat: null,
-    encounter: null,
     settings,
-    questRewards: questRewards(),
   };
   const state = {
     run,
@@ -70,9 +88,9 @@ function buildState(run, settings, isTouch) {
     menu,
     pending,
     gameCtx: ctx,
-    combat: null,
+    terminal: null,
     ui: { overlay: null, index: 0, transition: null, toast: null },
-    content: { questLog, inventoryList, getItem, useItem },
+    content: { commandList, inventoryList, getItem, useItem },
     prompt: null,
     objective: currentObjective(run),
     currentPortrait: null,
@@ -93,23 +111,135 @@ function buildState(run, settings, isTouch) {
   return state;
 }
 
+// Los teclados de celular cambian las comillas rectas por tipográficas.
 function sanitizeCommand(value) {
-  return String(value ?? "").replace(/[^a-zA-Z0-9? ]/g, "").slice(0, 32);
+  return String(value ?? "")
+    .replace(/[“”«»]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/[\r\n\t]/g, "")
+    .slice(0, MAX_INPUT);
 }
 
 function deriveUiMode(state, active) {
   if (!active) return "idle";
   if (state.ui.transition) return "transition";
-  if (state.combat) {
-    if (state.messages.open) return "combat-dialogue";
-    if (state.combat.phase === "command") return "combat-command";
-    if (state.combat.phase === "dodge") return "dodge";
-    return "combat";
+  if (state.terminal) {
+    const { fight } = state.terminal;
+    if (!fight) return "terminal";
+    if (fight.result === "defeat") return "retry";
+    return fight.phase === "riff" ? "riff" : "dodge";
   }
   if (state.messages.open) return "dialogue";
   if (state.menu.open) return "menu";
   if (state.ui.overlay) return "overlay";
   return "explore";
+}
+
+// Botones táctiles: comandos conocidos, nombres de la carpeta y respuestas.
+function terminalChips(state) {
+  if (!state.terminal) return [];
+  const { machine, session } = state.terminal;
+  if (session.outcome || session.card) return [];
+  if (session.attack) return session.attack.goal === machine.finalGoal ? ["dejar"] : [];
+  if (session.practice) {
+    if (session.practice.shell.confirm) return ["s", "n"];
+    const { id, shell } = session.practice;
+    return ["saltar", "pista", LESSONS[id].name, ...listNames(PRACTICE_MACHINE, shell, shell.cwd, id === "ls-a")];
+  }
+  if (session.shell.confirm) return ["s", "n"];
+  const goal = currentGoal(machine, session);
+  const names = listNames(machine, session.shell, session.shell.cwd, session.met.includes("oculto") || goal?.id === "borrador");
+  return [...new Set([
+    ...(offerFor(machine, session, state.gameCtx) ? ["si"] : []),
+    ...(goal?.id === machine.finalGoal ? ["dejar"] : []),
+    "pista",
+    ...commandList(state.run).map((id) => LESSONS[id].name),
+    "..",
+    ...names,
+  ])];
+}
+
+function openTerminal(state, id) {
+  const machine = getMachine(id);
+  if (!machine) return;
+  closeMessages(state.messages);
+  closeMenu(state.menu);
+  state.prompt = null;
+  state.terminal = { machine, session: openSession(machine, state.gameCtx), fight: null };
+}
+
+function beginFight(state) {
+  const { machine, session } = state.terminal;
+  session.buffer = "";
+  state.terminal.fight = startAttack(machine, session, { level: state.settings.level, latency: state.settings.latency });
+}
+
+function sendLine(state) {
+  const { machine, session, fight } = state.terminal;
+  if (fight) {
+    if (fight.result === "defeat") beginFight(state);
+    return;
+  }
+  // Un ataque pendiente se enfrenta con Enter, cuando el jugador está listo.
+  if (session.attack && session.buffer.trim().toLowerCase() !== "dejar") {
+    beginFight(state);
+    return;
+  }
+  if (submitLine(machine, session, state.gameCtx, session.buffer).close) state.terminal = null;
+}
+
+function lowerLevel(state) {
+  if (!canEase(state.terminal.session, state.settings.level)) return;
+  state.settings = { ...state.settings, level: "acustico" };
+  state.gameCtx.settings = state.settings;
+  state.handlers?.onSettingsChange(state.settings);
+  beginFight(state);
+}
+
+function fightKey(event, state) {
+  const { fight } = state.terminal;
+  const { code } = event;
+  if (event.key?.length === 1 || code === "Space") event.preventDefault();
+  if (code === "Escape") {
+    state.terminal = null;
+  } else if (fight.result === "defeat") {
+    if (code === "Enter" || code === "NumpadEnter") beginFight(state);
+    else if (code === "KeyB") lowerLevel(state);
+  } else if (code === "Space") {
+    state.terminal.dash = true;
+  } else if (code in LANE_KEYS && !event.repeat) {
+    pressLane(fight, LANE_KEYS[code]);
+  }
+}
+
+function handleTerminalKey(event, state) {
+  const { machine, session } = state.terminal;
+  if (event.ctrlKey || event.metaKey) {
+    if (event.code === "KeyL") {
+      event.preventDefault();
+      session.log = [];
+    }
+    return;
+  }
+  const { code, key } = event;
+  // Durante la pelea las teclas son del cuerpo y de la guitarra.
+  if (state.terminal.fight) {
+    fightKey(event, state);
+    return;
+  }
+  if (code === "Escape") state.terminal = null;
+  else if (code === "Enter" || code === "NumpadEnter") sendLine(state);
+  else if (code === "Backspace") session.buffer = session.buffer.slice(0, -1);
+  else if (code === "Tab") completeInput(machine, session);
+  else if (code === "ArrowUp") recallCommand(session, 1);
+  else if (code === "ArrowDown") recallCommand(session, -1);
+  else if (code === "PageUp") session.scroll += 8;
+  else if (code === "PageDown") session.scroll = Math.max(0, session.scroll - 8);
+  else if (session.card) return; // con una tarjeta abierta solo se sigue con Enter
+  else if (key?.length === 1) {
+    event.preventDefault();
+    session.buffer = sanitizeCommand(session.buffer + key);
+  }
 }
 
 // Toques directos sobre el canvas: avanzar texto, tocar el cartel de acción o
@@ -124,7 +254,10 @@ function handleCanvasTap(point, state) {
     advanceMessages(state.messages);
     return;
   }
-  if (state.combat) return;
+  if (state.terminal) {
+    if (state.terminal.session.card) sendLine(state);
+    return;
+  }
   if (state.menu.open) {
     const layout = menuLayout(state);
     const count = state.menu.options.length;
@@ -153,18 +286,6 @@ function toast(state, text) {
   state.ui.toast = { text, timer: 2.6 };
 }
 
-function startCombat(state, id) {
-  const encounter = getEncounter(id);
-  if (!encounter) return;
-  closeMessages(state.messages);
-  closeMenu(state.menu);
-  state.combat = createCombatRuntime(encounter);
-  state.gameCtx.combat = state.combat;
-  state.gameCtx.encounter = encounter;
-  state.messages = createMessages(state.settings.textSpeed);
-  state.gameCtx.messages = state.messages;
-}
-
 function enterScene(state, destination) {
   const scene = getScene(destination.scene);
   const oldChapter = state.run.chapter;
@@ -177,10 +298,7 @@ function enterScene(state, destination) {
   state.scene = scene;
   state.gameCtx.scene = scene;
   state.player = createPlayer({ x, y, facing: "down" });
-  state.camera = {
-    x: clamp(x - VIEW.w / 2, 0, Math.max(0, scene.world.w - VIEW.w)),
-    y: clamp(y - VIEW.h / 2, 0, Math.max(0, scene.world.h - VIEW.h)),
-  };
+  state.camera = initialCamera({ x, y }, WORLD_VIEW, scene.world);
   state.npcs = createNpcRuntimes(scene, state.run);
   state.gameCtx.npcs = state.npcs;
   state.menu = createMenu();
@@ -195,42 +313,12 @@ function enterScene(state, destination) {
     state.run.flags[`entry:${scene.id}`] = true;
     applyEffects(scene.entry.effects, state.gameCtx);
   }
+  if (scene.visual.outdoor && isNight(state.run) && !state.run.flags.noche_vista) {
+    state.run.flags.noche_vista = true;
+    state.pending.messages.push("Cuando salís ya es de noche. Empieza a llover despacio y la Cota enciende sus faroles uno por uno.");
+  }
   if (chapter !== oldChapter) {
     state.ui.transition = { ...getChapter(chapter), timer: 0 };
-  }
-}
-
-function finishCombat(state, result) {
-  state.combat = null;
-  state.gameCtx.combat = null;
-  state.gameCtx.encounter = null;
-  state.messages = createMessages(state.settings.textSpeed);
-  state.gameCtx.messages = state.messages;
-  if (!result) return;
-
-  const { encounterId, outcome } = result;
-  if (outcome === "defeat") {
-    if (encounterId === "nucleo-ia") {
-      const endingId = resolveEnding(state.run, "defeat");
-      state.run.flags.ending = endingId;
-      state.pending.ending = endingId;
-      return;
-    }
-    toast(state, "Te desconectaron. Probá otra estrategia.");
-    return;
-  }
-  state.run.flags[`${encounterId}_resuelta`] = true;
-  const encounter = getEncounter(encounterId);
-  const followUp = encounter?.outcome?.[outcome];
-  if (followUp?.startsWith("decision:")) {
-    state.pending.decision = followUp.slice(9);
-  }
-  if (["libertad", "control", "union", "escape"].includes(outcome)) {
-    const endingId = resolveEnding(state.run, outcome);
-    state.run.flags.ending = endingId;
-    state.pending.ending = endingId;
-  } else {
-    toast(state, outcome === "resuelto" ? "Conflicto resuelto sin desconectar." : "Agente desconectado.");
   }
 }
 
@@ -250,15 +338,20 @@ function processPending(state, handlers) {
     openMessages(state.messages, line, { speed: state.settings.textSpeed });
     return;
   }
+  if (pending.memory) {
+    state.ui.transition = memoryCard(pending.memory);
+    pending.memory = null;
+    return;
+  }
   if (pending.decision) {
     const id = pending.decision;
     pending.decision = null;
     if (openDecision(id, gameCtx)) return;
   }
-  if (pending.combat) {
-    const id = pending.combat;
-    pending.combat = null;
-    startCombat(state, id);
+  if (pending.terminal) {
+    const id = pending.terminal;
+    pending.terminal = null;
+    openTerminal(state, id);
     return;
   }
   if (pending.travel) {
@@ -280,7 +373,7 @@ function overlayEntries(state) {
   if (overlay === "pause") {
     return [
       { label: "Continuar", action: "close" },
-      { label: "Diario de misiones", action: "journal" },
+      { label: "Cuaderno de comandos", action: "journal" },
       { label: "Inventario", action: "inventory" },
       { label: "Registro de descubrimientos", action: "discovery" },
       { label: "Guardado y carga", action: "system" },
@@ -326,6 +419,7 @@ function applyOverlayAction(state, action, handlers) {
     state.ui.overlay = null;
     state.ui.transition = null;
     state.endingSent = false;
+    state.terminal = null;
     enterScene(state, { scene: state.run.sceneId, x: state.run.player.x, y: state.run.player.y });
     toast(state, "Partida cargada.");
     return;
@@ -335,21 +429,12 @@ function applyOverlayAction(state, action, handlers) {
 }
 
 function cycleSetting(state, delta) {
-  const settings = state.settings;
-  if (state.ui.index === 0) {
-    const speeds = [24, 48, 80];
-    const at = speeds.indexOf(settings.textSpeed);
-    const next = speeds[(Math.max(0, at) + delta + speeds.length) % speeds.length];
-    state.settings = { ...settings, textSpeed: next };
-  } else if (state.ui.index === 1) {
-    state.settings = { ...settings, hints: !settings.hints };
-  } else if (state.ui.index === 2) {
-    state.settings = { ...settings, screenShake: !settings.screenShake };
-  } else {
-    return;
-  }
+  const row = SETTING_ROWS[state.ui.index];
+  if (!row) return;
+  state.settings = stepSetting(state.settings, row, delta);
   state.gameCtx.settings = state.settings;
   state.messages.speed = state.settings.textSpeed;
+  audio.setVolume(state.settings.volume);
   state.handlers?.onSettingsChange(state.settings);
 }
 
@@ -361,8 +446,8 @@ function moveOverlayIndex(state, delta) {
     return;
   }
   if (overlay === "journal") {
-    const quests = state.content.questLog(state.run);
-    state.ui.index = (state.ui.index + delta + quests.length) % Math.max(1, quests.length);
+    const count = Math.max(1, state.content.commandList(state.run).length);
+    state.ui.index = (state.ui.index + delta + count) % count;
     return;
   }
   if (overlay === "inventory") {
@@ -376,7 +461,7 @@ function moveOverlayIndex(state, delta) {
     return;
   }
   if (overlay === "settings") {
-    state.ui.index = clamp(state.ui.index + delta, 0, 3);
+    state.ui.index = clamp(state.ui.index + delta, 0, SETTING_ROWS.length);
   }
 }
 
@@ -396,13 +481,13 @@ function confirmOverlay(state, handlers) {
     return;
   }
   if (overlay === "settings") {
-    if (index === 3) applyOverlayAction(state, "close", handlers);
+    if (index === SETTING_ROWS.length) applyOverlayAction(state, "close", handlers);
     else cycleSetting(state, 1);
   }
 }
 
 function handleKeyDown(event, state, keys, handlers) {
-  if (PREVENT.has(event.code)) event.preventDefault();
+  if (PREVENT.has(event.code) && !event.ctrlKey && !event.metaKey) event.preventDefault();
 
   if (state.ui.transition) {
     if (CONFIRM.has(event.code)) {
@@ -412,16 +497,8 @@ function handleKeyDown(event, state, keys, handlers) {
     return;
   }
 
-  if (state.combat) {
-    if (state.messages.open) {
-      if (CONFIRM.has(event.code)) advanceMessages(state.messages);
-      return;
-    }
-    if (event.code === "Enter") {
-      submitCommand(state.combat, state.combat.buffer, state.gameCtx);
-      return;
-    }
-    appendTerminalKey(state.combat, event);
+  if (state.terminal) {
+    handleTerminalKey(event, state);
     return;
   }
 
@@ -476,6 +553,43 @@ function handleKeyDown(event, state, keys, handlers) {
   }
 }
 
+function playFightEvents(fight) {
+  for (const event of fight.events.splice(0)) {
+    if (event.type === "note") audio.pluck(event.midi);
+    else if (event.type === "riff") {
+      const song = SONGS[fight.song];
+      // La base vuelve al primer compás justo cuando llega la primera nota.
+      audio.playSong(fight.song, { restart: true, delay: event.lead - 0.05 });
+      audio.countIn(event.lead, song.bpm);
+    } else audio.sound(event.type);
+  }
+}
+
+function updateTerminalFight(state, dt, keys, touchKeys) {
+  const { machine, session, fight } = state.terminal;
+  const dash = Boolean(state.terminal.dash);
+  state.terminal.dash = false;
+  if (!fight || fight.result) return;
+  const pressed = (...codes) => (codes.some((code) => keys.has(code) || touchKeys.has(code)) ? 1 : 0);
+  updateFight(fight, dt, {
+    dx: pressed("KeyD", "ArrowRight") - pressed("KeyA", "ArrowLeft"),
+    dy: pressed("KeyS", "ArrowDown") - pressed("KeyW", "ArrowUp"),
+    dash,
+  });
+  playFightEvents(fight);
+  if (!fight.result) return;
+  resolveAttack(machine, session, state.gameCtx, fight);
+  // La derrota se queda en pantalla para reintentar al instante.
+  if (fight.result === "victory") state.terminal.fight = null;
+}
+
+function updateMusic(state) {
+  const { fight, session } = state.terminal ?? {};
+  if (fight && !fight.result) audio.playSong(fight.song);
+  else if (session?.attack) audio.playSong("vigilia");
+  else audio.playSong(SCENE_SONGS[state.scene.id] ?? "barrio");
+}
+
 function update(state, dt, keys, touchKeys, handlers) {
   state.time += dt;
   if (state.ui.toast) {
@@ -484,17 +598,9 @@ function update(state, dt, keys, touchKeys, handlers) {
   }
   if (state.ui.transition) return;
 
-  const pressed = (code) => keys.has(code) || touchKeys.has(code);
-
-  if (state.combat) {
-    let dx = 0;
-    let dy = 0;
-    if (state.combat.phase === "dodge") {
-      dx = (pressed("KeyD") || pressed("ArrowRight") ? 1 : 0) - (pressed("KeyA") || pressed("ArrowLeft") ? 1 : 0);
-      dy = (pressed("KeyS") || pressed("ArrowDown") ? 1 : 0) - (pressed("KeyW") || pressed("ArrowUp") ? 1 : 0);
-    }
-    updateCombat(state.combat, dt, state.gameCtx, state.messages, { dx, dy });
-    if (state.combat?.readyToFinish) finishCombat(state, state.combat.result);
+  // La terminal pausa la exploración; las consecuencias corren al cerrarla.
+  if (state.terminal) {
+    updateTerminalFight(state, dt, keys, touchKeys);
     return;
   }
 
@@ -521,9 +627,11 @@ function update(state, dt, keys, touchKeys, handlers) {
     } else {
       state.player.moving = false;
     }
-    updateCamera(state.camera, state.player, VIEW, state.scene.world, dt);
+    updateCamera(state.camera, state.player, WORLD_VIEW, state.scene.world, dt);
     updateNpcs(state.npcs, dt, state.gameCtx);
-    const target = findInteractable(state.player, [...state.scene.interactables, ...state.npcs], 54);
+    // Lo que ya no ofrece nada (un hallazgo juntado) no tapa lo de al lado.
+    const nearby = [...state.scene.interactables, ...state.npcs].filter((item) => availableActions(item, state.gameCtx).length);
+    const target = findInteractable(state.player, nearby, 40);
     state.prompt = target ? { target, actions: availableActions(target, state.gameCtx), index: 0 } : null;
   } else {
     state.player.moving = false;
@@ -550,6 +658,7 @@ export default function GameCanvas({ run, settings, active, isTouch, onSettingsC
     press() {},
     setCommand() {},
     submit() {},
+    scroll() {},
     getCommand() { return ""; },
   });
 
@@ -579,6 +688,8 @@ export default function GameCanvas({ run, settings, active, isTouch, onSettingsC
       onTitle: () => handlersRef.current.onTitle(),
     };
     state.handlers = handlers;
+    canvas.readFight = () => state.terminal?.fight ?? null;
+    audio.setVolume(state.settings.volume);
 
     const published = { mode: "", command: "", commandsKey: "", overlay: "", prompt: "" };
 
@@ -631,24 +742,26 @@ export default function GameCanvas({ run, settings, active, isTouch, onSettingsC
       },
       press(code) {
         if (!activeRef.current) return;
+        audio.unlock();
         handleKeyDown({ code, key: code, preventDefault() {} }, state, keys, handlers);
       },
       setCommand(value) {
-        if (!state.combat) return;
+        if (!state.terminal) return;
         const next = sanitizeCommand(value);
-        state.combat.buffer = next;
+        state.terminal.session.buffer = next;
         publishCommand(next);
       },
       submit() {
-        if (!state.combat || state.messages.open) return;
-        if (state.combat.phase === "command") {
-          submitCommand(state.combat, state.combat.buffer, state.gameCtx);
-          state.combat.buffer = "";
-        }
-        publishCommand(state.combat.buffer ?? "");
+        if (!state.terminal) return;
+        sendLine(state);
+        publishCommand("");
+      },
+      scroll(delta) {
+        const session = state.terminal?.session;
+        if (session) session.scroll = Math.max(0, session.scroll + delta);
       },
       getCommand() {
-        return state.combat?.buffer ?? "";
+        return state.terminal?.session.buffer ?? "";
       },
     });
 
@@ -656,6 +769,7 @@ export default function GameCanvas({ run, settings, active, isTouch, onSettingsC
       if (!activeRef.current) return;
       const tag = event.target?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      audio.unlock();
       handleKeyDown(event, state, keys, handlers);
       if (MOVE_KEYS[event.code]) keys.add(event.code);
     };
@@ -666,6 +780,7 @@ export default function GameCanvas({ run, settings, active, isTouch, onSettingsC
     };
 
     const onPointerDown = (event) => {
+      audio.unlock();
       if (!activeRef.current || !event.isPrimary) return;
       // Los toques sobre el canvas son un atajo táctil; el mouse conserva el
       // comportamiento de escritorio basado en teclado.
@@ -679,6 +794,14 @@ export default function GameCanvas({ run, settings, active, isTouch, onSettingsC
       handleCanvasTap(point, state);
     };
 
+    const onWheel = (event) => {
+      const session = state.terminal?.session;
+      if (!session) return;
+      event.preventDefault();
+      session.scroll = Math.max(0, session.scroll + (event.deltaY < 0 ? 3 : -3));
+    };
+
+    canvas.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
@@ -689,31 +812,48 @@ export default function GameCanvas({ run, settings, active, isTouch, onSettingsC
     const frame = (now) => {
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
-      if (activeRef.current) update(state, dt, keys, touchKeys, handlers);
+      if (activeRef.current) {
+        update(state, dt, keys, touchKeys, handlers);
+        updateMusic(state);
+      }
       const mode = deriveUiMode(state, activeRef.current);
       if (mode !== "explore" && mode !== "dodge") touchKeys.clear();
+      const canLower = mode === "retry" && canEase(state.terminal.session, state.settings.level);
       publishState({
         mode,
-        command: state.combat?.buffer ?? "",
-        commands: [...state.run.commands].sort(),
+        command: state.terminal?.session.buffer ?? "",
+        commands: canLower ? ["bajar"] : terminalChips(state),
         overlay: state.ui.overlay ?? "",
         prompt: state.prompt?.actions?.[state.prompt.index]?.label ?? "",
       });
-      if (state.combat) renderCombat(ctx, state);
+      if (state.terminal) renderTerminal(ctx, state);
       else renderWorld(ctx, state);
       canvas.dataset.scene = state.scene.id;
+      canvas.dataset.ui = mode;
       canvas.dataset.chapter = String(state.run.chapter);
       canvas.dataset.playerX = String(Math.round(state.player.x));
       canvas.dataset.playerY = String(Math.round(state.player.y));
       canvas.dataset.cameraX = String(Math.round(state.camera.x));
       canvas.dataset.cameraY = String(Math.round(state.camera.y));
-      canvas.dataset.mode = state.combat ? "combat" : state.ui.overlay ? "menu" : "explore";
+      canvas.dataset.mode = state.terminal ? "terminal" : state.ui.overlay ? "menu" : "explore";
+      canvas.dataset.goal = state.terminal ? (currentGoal(state.terminal.machine, state.terminal.session)?.id ?? "") : "";
+      canvas.dataset.dependency = String(state.run.dependency);
+      canvas.dataset.attack = state.terminal?.session.attack ? "pendiente" : "";
+      const card = state.terminal?.session.card;
+      canvas.dataset.card = card ? `${card.type}:${card.id}` : "";
+      canvas.dataset.queue = String(state.terminal?.session.queue.length ?? 0);
+      canvas.dataset.practice = state.terminal?.session.practice?.id ?? "";
+      const fight = state.terminal?.fight;
+      canvas.dataset.phase = fight ? (fight.result ?? fight.phase) : "";
+      canvas.dataset.integrity = fight ? String(fight.integrity) : "";
+      canvas.dataset.nora = fight ? String(fight.nora) : "";
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
 
     return () => {
       cancelAnimationFrame(raf);
+      canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
@@ -725,6 +865,7 @@ export default function GameCanvas({ run, settings, active, isTouch, onSettingsC
         press() {},
         setCommand() {},
         submit() {},
+        scroll() {},
         getCommand() { return ""; },
       });
     };

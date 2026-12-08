@@ -105,6 +105,24 @@ function NavCluster({ touchRef, overlay }) {
   );
 }
 
+// Botones que responden al apoyar el dedo, no al soltarlo: en un riff se nota.
+function Pad({ touchRef, code, label, className }) {
+  return (
+    <button
+      type="button"
+      className={`touch-button ${className}`}
+      aria-label={label}
+      onPointerDown={(event) => {
+        event.preventDefault();
+        touchRef.current.press(code);
+      }}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      {label}
+    </button>
+  );
+}
+
 function CommandBar({ ui, touchRef }) {
   const inputRef = useRef(null);
   const [keyboardInset, setKeyboardInset] = useState(0);
@@ -126,26 +144,27 @@ function CommandBar({ ui, touchRef }) {
   }, []);
 
   const addCommand = (id) => {
-    const base = String(ui.command ?? "").trim();
-    touchRef.current.setCommand(`${base ? `${base} ` : ""}${id} `);
+    // Después de una carpeta se sigue escribiendo la ruta, sin espacio.
+    const base = String(ui.command ?? "");
+    const glue = !base || base.endsWith(" ") || base.endsWith("/") ? "" : " ";
+    touchRef.current.setCommand(`${base}${glue}${id}${id.endsWith("/") ? "" : " "}`);
     inputRef.current?.focus();
   };
 
   const onSubmit = (event) => {
     event.preventDefault();
     touchRef.current.submit();
-    inputRef.current?.blur();
   };
 
   return (
     <form
       className="combat-input"
       style={{ "--keyboard-inset": `${keyboardInset}px` }}
-      aria-label="Terminal de combate"
+      aria-label="Terminal"
       onSubmit={onSubmit}
     >
       <div className="combat-entry">
-        <span className="combat-prompt" aria-hidden="true">lee@</span>
+        <span className="combat-prompt" aria-hidden="true">$</span>
         <input
           ref={inputRef}
           className="combat-field"
@@ -159,11 +178,14 @@ function CommandBar({ ui, touchRef }) {
           spellCheck={false}
           enterKeyHint="send"
           inputMode="text"
-          maxLength={32}
+          maxLength={80}
         />
         <button type="submit" className="combat-send">Enviar</button>
       </div>
-      <div className="combat-chips" aria-label="Comandos aprendidos">
+      <div className="combat-chips" aria-label="Comandos y archivos">
+        <button type="button" className="combat-chip" onClick={() => touchRef.current.press("Escape")}>✕ Salir</button>
+        <button type="button" className="combat-chip" aria-label="Subir" onClick={() => touchRef.current.scroll(6)}>▲</button>
+        <button type="button" className="combat-chip" aria-label="Bajar" onClick={() => touchRef.current.scroll(-6)}>▼</button>
         {ui.commands.map((id) => (
           <button
             type="button"
@@ -182,27 +204,34 @@ function CommandBar({ ui, touchRef }) {
 export default function TouchControls({ active, ui, touchRef }) {
   if (!active) return null;
   const { mode } = ui;
-  if (
-    mode === "idle" ||
-    mode === "transition" ||
-    mode === "dialogue" ||
-    mode === "combat-dialogue" ||
-    mode === "combat"
-  ) {
-    return null;
-  }
+  if (mode === "idle" || mode === "transition" || mode === "dialogue") return null;
 
   const showStick = mode === "explore" || mode === "dodge";
   const showPause = mode === "explore";
   const showAction = mode === "explore";
   const showNav = mode === "menu" || mode === "overlay";
-  const showInput = mode === "combat-command";
+  const showInput = mode === "terminal";
 
   return (
     <div className={`touch-layer mode-${mode}`} data-touch-controls="true">
       {showStick && <Joystick touchRef={touchRef} />}
       {showNav && <NavCluster touchRef={touchRef} overlay={ui.overlay} />}
       {showInput && <CommandBar ui={ui} touchRef={touchRef} />}
+      {mode === "dodge" && <Pad touchRef={touchRef} code="Space" label="DASH" className="touch-dash" />}
+      {mode === "riff" && (
+        <div className="touch-frets">
+          {["KeyJ", "KeyK", "KeyL"].map((code, lane) => (
+            <Pad key={code} touchRef={touchRef} code={code} label={["◀", "●", "▶"][lane]} className={`touch-fret fret-${lane}`} />
+          ))}
+        </div>
+      )}
+      {mode === "retry" && (
+        <div className="touch-retry">
+          <Pad touchRef={touchRef} code="Enter" label="Otra vez" className="touch-choice" />
+          {ui.commands.includes("bajar") && <Pad touchRef={touchRef} code="KeyB" label="Bajar a Acústico" className="touch-choice" />}
+          <Pad touchRef={touchRef} code="Escape" label="Salir" className="touch-choice" />
+        </div>
+      )}
       {(showAction || showPause) && (
         <div className="touch-stack">
           {showPause && (
@@ -234,7 +263,6 @@ export default function TouchControls({ active, ui, touchRef }) {
           )}
         </div>
       )}
-      {mode === "dodge" && <p className="touch-hint">Esquivá con el joystick</p>}
     </div>
   );
 }

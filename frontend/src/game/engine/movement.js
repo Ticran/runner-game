@@ -33,17 +33,29 @@ export function moveEntity(entity, dx, dy, solids, world) {
   }
 }
 
+// El personaje va un poco por debajo del centro: así se ven las fachadas y lo
+// que queda adelante al subir, sin que el panel del objetivo lo tape.
+const ANCHOR_Y = 0.64;
+
+export function initialCamera(player, view, world) {
+  return {
+    x: clamp(player.x - view.w / 2, 0, Math.max(0, world.w - view.w)),
+    y: clamp(player.y - view.h * ANCHOR_Y, 0, Math.max(0, world.h - view.h)),
+  };
+}
+
 export function updateCamera(camera, player, view, world, dt) {
   const px = player.x + player.w / 2;
   const py = player.y + player.h / 2;
   const marginX = view.w * 0.18;
-  const marginY = view.h * 0.18;
+  const marginY = view.h * 0.08;
   let targetX = camera.x;
   let targetY = camera.y;
   if (px - camera.x < view.w / 2 - marginX) targetX = px - (view.w / 2 - marginX);
   else if (px - camera.x > view.w / 2 + marginX) targetX = px - (view.w / 2 + marginX);
-  if (py - camera.y < view.h / 2 - marginY) targetY = py - (view.h / 2 - marginY);
-  else if (py - camera.y > view.h / 2 + marginY) targetY = py - (view.h / 2 + marginY);
+  const centerY = view.h * ANCHOR_Y;
+  if (py - camera.y < centerY - marginY) targetY = py - (centerY - marginY);
+  else if (py - camera.y > centerY + marginY) targetY = py - (centerY + marginY);
   const smooth = 1 - Math.exp(-dt * 9);
   camera.x = clamp(camera.x + (clamp(targetX, 0, world.w - view.w) - camera.x) * smooth, 0, Math.max(0, world.w - view.w));
   camera.y = clamp(camera.y + (clamp(targetY, 0, world.h - view.h) - camera.y) * smooth, 0, Math.max(0, world.h - view.h));

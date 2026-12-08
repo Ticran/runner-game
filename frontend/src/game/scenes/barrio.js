@@ -1,123 +1,104 @@
-// Capítulo 1 · La Cota Vieja. Superficie cálida, comercio chico y las primeras
-// grietas: una factura duplicada, una pegatina y un panel que resuelve todo.
+// Capítulo 1 · La Cota Vieja. Arriba las fachadas (café, kiosco, disquería, el
+// edificio de Mora), la vereda, la calle y abajo la plaza donde Mora dejó su
+// frase. El día se va apagando a medida que él recuerda.
 
 import { defineScene } from "../engine/scene.js";
-import { lamp, sign, decor, wall, prop, zone, examine, goTo } from "../content/sceneBits.js";
+import { lamp, decor, wall, prop, softProp, zone, hotspot, find, examine, goTo } from "../content/sceneBits.js";
+
+const front = (tile, x, w) => decor(tile, x, 32, w, 96);
+const streetLamp = (id, x, y, actions = []) => prop(id, x, y, 16, 16, "o.lamp", actions, { draw: "frame" });
+
+const LAMPS = [[196, 216], [470, 216], [716, 216], [980, 216], [300, 396], [760, 396]];
+const TREES = [[348, 326], [668, 330], [150, 340], [862, 344], [1040, 330]];
 
 export const barrio = defineScene({
   id: "barrio",
   name: "Cota Vieja",
   chapter: 1,
-  world: { w: 960, h: 640 },
-  spawn: { x: 700, y: 500, facing: "up" },
+  world: { w: 1120, h: 448 },
+  spawn: { x: 424, y: 144, facing: "left" },
   visual: {
     mood: "warm",
-    label: "COTA VIEJA · 20:14",
-    lamps: [lamp(160, 330), lamp(400, 300), lamp(700, 330), lamp(850, 250)],
-    signs: [
-      sign("COPIAS DEL ESPEJO", 612, 92, "#f2c879", 11),
-      sign("ABIERTO", 372, 132, "#f2c879", 8),
-      sign("MOSTRADOR →", 742, 178, "#8fd0c5", 8),
+    outdoor: true,
+    // Faroles y vidrieras que se encienden de noche.
+    lamps: [
+      ...LAMPS.map(([x, y]) => lamp(x + 8, y - 42, "#fabe5a", 74)),
+      lamp(290, 108, "#fabe5a", 56), lamp(152, 100, "#fabe5a", 56), lamp(520, 108, "#fabe5a", 52),
     ],
   },
   zones: [
-    zone(0, 0, 960, 640, "floor.asphalt"),
-    zone(0, 150, 960, 300, "floor.sidewalk"),
-    zone(0, 450, 960, 190, "floor.road"),
-    zone(300, 152, 220, 28, "floor.sidewalk2"),
-    zone(748, 300, 120, 120, "floor.tile"),
+    zone(0, 0, 1120, 128, "g.road"),
+    zone(0, 128, 1120, 128, "g.walk"),
+    zone(0, 256, 1120, 64, "g.road"),
+    zone(0, 272, 1120, 32, "g.road_line"),
+    zone(0, 320, 1120, 128, "g.plaza"),
+    zone(96, 352, 224, 96, "g.grass"),
+    zone(800, 352, 192, 96, "g.grass"),
   ],
   walls: [
-    wall("edificio-nw", 30, 20, 230, 130, "wall.brick"),
-    wall("cafeteria-fachada", 300, 20, 220, 130, "wall.plaster"),
-    wall("copias-fachada", 590, 20, 190, 130, "wall.brick"),
-    wall("depto-fachada", 810, 20, 130, 130, "wall.plaster"),
-    wall("borde-oeste", 0, 0, 20, 640, "wall.brick_dark"),
-    wall("borde-este", 940, 0, 20, 640, "wall.brick_dark"),
-    wall("borde-norte", 0, 0, 960, 16, "wall.brick_dark"),
-    wall("borde-sur", 0, 624, 960, 16, "wall.brick_dark"),
+    wall("fachadas", 0, 0, 1120, 128, null),
+    wall("borde-oeste", 0, 128, 8, 320, null),
+    wall("borde-este", 1112, 128, 8, 320, null),
+    wall("borde-sur", 0, 440, 1120, 8, null),
   ],
   decor: [
-    decor("wall.window_warm", 60, 50), decor("wall.window_warm", 110, 50),
-    decor("wall.window_warm", 160, 50), decor("wall.window_warm", 210, 50),
-    decor("wall.window_warm", 330, 50), decor("wall.window_warm", 440, 50),
-    decor("prop.poster", 500, 48), decor("wall.window_warm", 620, 50),
-    decor("wall.window_warm", 680, 50), decor("prop.poster", 730, 50),
-    decor("wall.window_warm", 840, 50), decor("prop.pipe", 880, 100),
-    decor("prop.plant", 286, 250), decor("prop.plant", 560, 390),
-    decor("prop.plant", 902, 340), decor("fx.spark", 470, 220, 8, 8),
+    front("f.house", 8, 80), front("f.kiosk", 104, 96), front("f.cafe", 232, 112), front("f.posters", 352, 96),
+    front("f.records", 472, 112), front("f.house", 600, 80), front("f.depto", 728, 96), front("f.posters", 840, 96),
+    front("f.house", 952, 80), front("f.house", 1032, 80),
+    ...Array.from({ length: 35 }, (_, i) => decor("g.curb", i * 32, 254, 32, 16)),
+    ...Array.from({ length: 35 }, (_, i) => decor("g.curb", i * 32, 318, 32, 16)),
   ],
   props: [
-    prop("puerta-cafe", 368, 112, 36, 38, "prop.door_wood", [
-      goTo("entrar-cafe", "Entrar al café", "cafeteria", 300, 300, "Empujás la puerta. Huele a café y a papel viejo."),
-    ], { interaction: { radius: 58 }, draw: "wide", slice: [7, 7] }),
-    prop("puerta-depto", 846, 112, 34, 38, "prop.door_wood", [
-      examine("depto", "Timbre sin nombre. Alguien dejó una nota: «El agente ya avisó». Nadie baja."),
-    ], { draw: "wide", slice: [7, 7] }),
-    prop("kiosco", 90, 236, 96, 60, "prop.kiosk", [
-      examine("kiosco", "Revistas, encendedores y una balanza vieja. El agente de Néstor decide qué se expone."),
-    ], { interaction: { radius: 66 }, draw: "frame" }),
-    prop("barril-kiosco", 64, 320, 22, 26, "prop.barrel", [
-      {
-        id: "revisar-barril",
-        label: "Apoyar la factura en el barril",
-        kind: "decision",
-        decision: "factura",
-        message: "Apoyás la factura sobre el barril para mirarla con otra luz. La segunda carga sigue ahí.",
-      },
-    ], { draw: "frame" }),
-    prop("poste-pegatina", 466, 220, 18, 62, "prop.notice_pole", [
-      {
-        id: "leer-pegatina",
-        label: "Leer la pegatina",
-        kind: "examine",
-        message: "Una pegatina violeta con un número de expediente. La calcomanía está recién puesta: todavía no la cubrió el agente.",
-        effects: [
-          { type: "discover", id: "pegatina-leida" },
-          { type: "item", id: "pegatina", amount: 1 },
-        ],
-      },
-    ], { draw: "frame" }),
-    prop("panel-expedientes", 764, 250, 38, 58, "prop.public_panel", [
-      {
-        id: "leer-panel",
-        label: "Leer la pantalla",
-        kind: "examine",
-        message: "«Todo resuelto. 0 gestiones pendientes.» La pantalla no muestra de qué se trata nada de lo que resolvió.",
-        effects: [{ type: "discover", id: "panel-vacio" }],
-      },
-      {
-        id: "abrir",
-        label: "Abrir el expediente",
-        kind: "message",
-        when: { type: "all", conditions: [
-          { type: "discovered", id: "factura-revisada" },
-          { type: "discovered", id: "pegatina-leida" },
-        ] },
-        message: "La ranura acepta la pegatina. El panel muestra una dirección: El Mostrador, patio del Reparto.",
-        effects: [
-          { type: "discover", id: "expediente-abierto" },
-          { type: "action", id: "panel:abrir" },
-          { type: "action", id: "panel-expedientes:abrir" },
-        ],
-      },
-      goTo(
-        "ir-punto",
-        "Ir al Mostrador",
-        "patio",
-        420,
-        500,
-        "La dirección del panel todavía sirve. Volvés al patio cuando querés.",
-        { type: "discovered", id: "expediente-abierto" },
-      ),
-      examine("panel-cerrado", "La ranura espera una referencia. Sin factura ni pegatina, el panel no tiene nada que abrir.", {
-        when: { type: "not", condition: { type: "discovered", id: "pegatina-leida" } },
+    hotspot("puerta-cafe", 304, 98, 28, 30, [
+      goTo("entrar-cafe", "Entrar al café", "cafeteria", 200, 200, "Empujás la puerta. Huele a café y a papel viejo."),
+    ], { interaction: { radius: 44 } }),
+    hotspot("puerta-depto", 764, 98, 24, 30, [
+      goTo("entrar-depto", "Entrar al departamento de Mora", "depto", 184, 196,
+        "La llave de Iris gira sin esfuerzo.", { type: "discovered", id: "iris-sabe" }),
+      examine("portero", "Tocás el portero de Mora. Contesta al instante: «¡Ahora no puedo! Te escribo después 😊».", {
+        label: "Tocar el portero",
+        when: { type: "not", condition: { type: "discovered", id: "iris-sabe" } },
       }),
-    ], { interaction: { radius: 62 }, draw: "frame" }),
-    prop("banco-plaza", 520, 372, 76, 22, "prop.bench", [
-      examine("banco", "Alguien rayó una frase en el banco: «No te acostumbres». La pintura es vieja."),
-    ], { draw: "wide", slice: [6, 6] }),
-    prop("farola-centro", 388, 290, 16, 52, "prop.streetlamp", [
+    ], { interaction: { radius: 44 } }),
+    hotspot("kiosco", 112, 108, 78, 20, [
+      examine("kiosco", "Revistas, encendedores y una balanza vieja. El asistente de Néstor decide qué se expone."),
+    ]),
+    hotspot("vidriera", 484, 108, 52, 20, [
+      examine("vidriera", "Vinilos en la vidriera. Un cartelito: «Se reservan discos. Pasar a buscarlos en persona»."),
+    ]),
+    hotspot("afiches", 362, 108, 76, 20, [
+      examine("afiches", "LOBO DE CHAPA, hoy a las 23. Abajo, en letra chica: «temas nuevos asistidos por NORA»."),
+    ]),
+    prop("barril-kiosco", 90, 130, 18, 22, "o.barrel", [], { draw: "frame" }),
+    prop("tacho-1", 590, 130, 14, 20, "o.trash", [], { draw: "frame" }),
+    prop("maceta-1", 216, 132, 16, 22, "o.plant", [], { draw: "frame" }),
+    prop("maceta-2", 340, 132, 16, 22, "o.plant", [], { draw: "frame" }),
+    softProp("poste-pegatina", 652, 192, 20, 30, "o.nora_post", [
+      examine("pegatina", "«¿Cansado de contestar? Dejá que NORA lo haga por vos.» Alguien le dibujó bigotes."),
+    ], { draw: "frame" }),
+    prop("parada", 1040, 176, 40, 36, "o.stop", [
+      examine("parada", "Parada del 212. La pantalla dice cuándo llega; nadie levanta la vista para ver si viene."),
+    ], { draw: "frame" }),
+    prop("auto-1", 330, 262, 66, 30, "o.car", [], { draw: "frame" }),
+    prop("auto-2", 884, 278, 66, 30, "o.car", [], { draw: "frame" }),
+    prop("fuente", 440, 368, 52, 28, "o.fountain", [
+      examine("fuente", "La fuente funciona de 18 a 18:05. El municipio lo decidió «según el uso»."),
+    ], { draw: "frame" }),
+    prop("banco-plaza", 552, 372, 64, 18, "o.bench", [
+      {
+        id: "leer-banco",
+        label: "Leer lo rayado en el banco",
+        kind: "examine",
+        message: "Rayado en la madera: «no te acostumbres». Es la letra de Mora. Lo decía cada vez que te hacía un favor.",
+        effects: [{ type: "discover", id: "frase-banco" }, { type: "memory", id: "buscar" }],
+      },
+    ], { draw: "frame" }),
+    prop("banco-2", 236, 380, 64, 18, "o.bench", [], { draw: "frame" }),
+    ...TREES.flatMap(([x, y], i) => [
+      softProp(`copa-${i}`, x, y, 48, 56, "o.tree", [], { draw: "frame" }),
+      wall(`tronco-${i}`, x + 20, y + 46, 8, 10, null),
+    ]),
+    ...LAMPS.map(([x, y], i) => streetLamp(i === 1 ? "farola-centro" : `farola-${i}`, x, y, i === 1 ? [
       {
         id: "mirar-farola",
         label: "Mirar la farola",
@@ -125,78 +106,92 @@ export const barrio = defineScene({
         message: "La luz parpadea medio segundo antes de encenderse. Como si alguien revisara primero si conviene.",
         effects: [{ type: "discover", id: "sombra-farola" }],
       },
-    ], { solid: false, draw: "frame" }),
+    ] : [])),
+    find("volante-primero", 372, 136),
+    find("casete-ensayo", 210, 160),
+    find("disco-sabbath", 560, 134),
+    find("pua-hueso", 62, 300),
+    find("cuerda-rota", 1086, 232),
+    find("libro-lobo", 120, 420),
+    find("casete-hermetica", 1000, 420),
   ],
   npcs: [
     {
       id: "nestor",
       name: "Néstor",
       portrait: "nestor",
-      x: 198,
-      y: 300,
+      x: 196,
+      y: 136,
       behavior: "idle",
       dialogue: {
         variants: [
           {
-            when: { type: "relationship", id: "nestor", min: 1 },
-            lines: [
-              "«Mirá lo que me mandan ahora: hasta el modo de mirar la factura me lo sugieren».",
-              "Se ríe, pero guarda el papel en el bolsillo antes de que el agente lo archive.",
-            ],
-          },
-          {
-            when: { type: "all", conditions: [
-              { type: "item", id: "factura" },
-              { type: "not", condition: { type: "flag", key: "factura_mostrada" } },
-            ] },
-            lines: [
-              "Le mostrás la factura. Néstor la recorre con el dedo hasta la segunda carga.",
-              "«Yo lo resolví sin mirar», dice. «Gracias por mirarlo por mí… creo.»",
-            ],
-            effects: [
-              { type: "flag", key: "factura_mostrada", value: true },
-              { type: "relationship", id: "nestor", delta: 1 },
-            ],
+            when: { type: "discovered", id: "iris-sabe" },
+            lines: ["«¿Mora? Me manda saludos todas las mañanas», dice Néstor. «Siempre los mismos. Qué educada.»"],
           },
           {
             lines: [
-              "«Todo bien, todo resuelto», dice Néstor sin mirarte. «El agente me avisa hasta cuándo respirar, digamos.»",
-              "Después baja la voz: «A veces me pregunto cuándo fue la última vez que elegí algo yo. Pero bueno… funciona.»",
+              "«Todo resuelto», dice Néstor sin mirarte. «El asistente me avisa hasta cuándo respirar.»",
+              "«Si buscás a alguien, preguntale a Iris, en el café. Es la única que todavía mira a la gente.»",
             ],
-            effects: [{ type: "discover", id: "nestor-duda" }],
           },
         ],
       },
       actions: [{ id: "hablar-nestor", label: "Hablar con Néstor", kind: "talk" }],
     },
     {
-      id: "ramiro",
-      name: "Ramiro",
-      portrait: "ramiro",
-      x: 720,
-      y: 400,
-      behavior: "patrol",
-      movement: { enabled: true, speed: 46, wait: 1.4, points: [{ x: 620, y: 402 }, { x: 820, y: 404 }, { x: 720, y: 400 }] },
+      id: "pato",
+      name: "Pato (disquería)",
+      portrait: "pato",
+      x: 550,
+      y: 150,
+      behavior: "idle",
       dialogue: {
         variants: [
-          {
-            when: { type: "relationship", id: "ramiro", min: 1 },
-            lines: ["«El mapa viejo todavía sirve», dice Ramiro. «Es más largo, pero es mío.»"],
-          },
-          {
-            lines: [
-              "«Ruta optimizada, cuota recortada», dice Ramiro sin subirse al transporte. «El Reparto dice que gané tiempo. Yo digo que perdí dos horas.»",
-              "«Y lo peor: ya no sé discutirlo. Me da las palabras antes de que las piense.»",
-            ],
-            effects: [{ type: "discover", id: "ramiro-tarifa" }],
-          },
+          { lines: [
+            "«¡Eh! Hoy tocan, ¿no?» Pato baja la voz. «El último disco de ustedes está... prolijo.»",
+            "«Antes entraban tarde, desafinaban un poco y te partían la cabeza. Yo compraba eso.»",
+          ] },
         ],
       },
-      actions: [{ id: "hablar-ramiro", label: "Hablar con Ramiro", kind: "talk" }],
+      actions: [{ id: "hablar-pato", label: "Hablar con Pato", kind: "talk" }],
+    },
+    {
+      id: "vecina",
+      name: "Vecina",
+      portrait: "vecina",
+      x: 800,
+      y: 180,
+      behavior: "patrol",
+      movement: { speed: 28, wait: 1.5, points: [{ x: 800, y: 180 }, { x: 960, y: 170 }, { x: 700, y: 226 }] },
+      dialogue: { variants: [{ lines: ["«Perdón, no tengo tiempo de pensar qué contestarte. Ahora le pido a NORA.»"] }] },
+      actions: [{ id: "hablar-vecina", label: "Hablar", kind: "talk" }],
+    },
+    {
+      id: "vecino",
+      name: "Pibe de la plaza",
+      portrait: "vecino",
+      x: 706,
+      y: 400,
+      behavior: "idle",
+      dialogue: { variants: [{ lines: ["«¿Esa viola es de verdad? Pensé que ya nadie tocaba. Mi playlist se arma sola.»"] }] },
+      actions: [{ id: "hablar-vecino", label: "Hablar", kind: "talk" }],
+    },
+    {
+      id: "perro",
+      name: "Perro",
+      animal: true,
+      variant: "dog",
+      x: 400,
+      y: 334,
+      behavior: "patrol",
+      movement: { speed: 40, wait: 2, points: [{ x: 400, y: 334 }, { x: 490, y: 420 }, { x: 370, y: 416 }, { x: 250, y: 334 }] },
+      dialogue: { variants: [{ lines: ["El perro huele la funda de la guitarra, estornuda y mueve la cola."] }] },
+      actions: [{ id: "acariciar", label: "Acariciar al perro", kind: "talk" }],
     },
   ],
   secrets: [
     { id: "sombra-farola", name: "La luz que duda", description: "La farola espera permiso para encenderse." },
-    { id: "panel-vacio", name: "Cero gestiones", description: "El panel dice que todo está resuelto." },
+    { id: "frase-banco", name: "La frase de Mora", description: "«no te acostumbres», rayado en el banco de la plaza." },
   ],
 });

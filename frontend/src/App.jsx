@@ -1,16 +1,12 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import GameCanvas from "./game/GameCanvas.jsx";
 import { createRun } from "./game/engine/state.js";
 import { hasSave, loadGame, loadSettings, saveSettings } from "./game/engine/save.js";
 import { ENDINGS, endingDetail, endingParagraphs } from "./game/content/story.js";
 import useIsTouch from "./useIsTouch.js";
+import { SETTING_ROWS } from "./game/engine/settings.js";
+import * as audio from "./game/engine/audio.js";
 import "./game.css";
-
-const SPEEDS = [
-  { label: "Lenta", value: 24 },
-  { label: "Normal", value: 48 },
-  { label: "Rápida", value: 80 },
-];
 
 function TitlePanel({ panel, settings, isTouch, onSettings, onClose }) {
   if (panel === "settings") {
@@ -19,35 +15,23 @@ function TitlePanel({ panel, settings, isTouch, onSettings, onClose }) {
         <div className="screen-card">
           <p className="screen-eyebrow">Opciones</p>
           <h2>Configuración</h2>
-          <div className="setting-row">
-            <span>Velocidad del texto</span>
-            <div className="setting-options">
-              {SPEEDS.map((speed) => (
-                <button
-                  type="button"
-                  key={speed.value}
-                  className={settings.textSpeed === speed.value ? "active" : ""}
-                  onClick={() => onSettings({ ...settings, textSpeed: speed.value })}
-                >
-                  {speed.label}
-                </button>
-              ))}
+          {SETTING_ROWS.map((row) => (
+            <div className="setting-row" key={row.key}>
+              <span>{row.label}</span>
+              <div className="setting-options">
+                {row.options.map(([label, value]) => (
+                  <button
+                    type="button"
+                    key={label}
+                    className={settings[row.key] === value ? "active" : ""}
+                    onClick={() => onSettings({ ...settings, [row.key]: value })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-          <div className="setting-row">
-            <span>Pistas en pantalla</span>
-            <div className="setting-options">
-              <button type="button" className={settings.hints ? "active" : ""} onClick={() => onSettings({ ...settings, hints: true })}>Sí</button>
-              <button type="button" className={!settings.hints ? "active" : ""} onClick={() => onSettings({ ...settings, hints: false })}>No</button>
-            </div>
-          </div>
-          <div className="setting-row">
-            <span>Sacudida de pantalla</span>
-            <div className="setting-options">
-              <button type="button" className={settings.screenShake ? "active" : ""} onClick={() => onSettings({ ...settings, screenShake: true })}>Sí</button>
-              <button type="button" className={!settings.screenShake ? "active" : ""} onClick={() => onSettings({ ...settings, screenShake: false })}>No</button>
-            </div>
-          </div>
+          ))}
           <button type="button" className="screen-button" onClick={onClose}>Volver</button>
         </div>
       </div>
@@ -67,18 +51,20 @@ function TitlePanel({ panel, settings, isTouch, onSettings, onClose }) {
                 <li><strong>Botón de acción</strong><span>Interactuar y avanzar textos</span></li>
                 <li><strong>☰</strong><span>Pausa, diario, inventario y guardado</span></li>
                 <li><strong>↑ ↓ ← → ✓ ✕</strong><span>Navegar menús y elegir opciones</span></li>
-                <li><strong>En combate</strong><span>Escribir comandos y esquivar con el joystick</span></li>
+                <li><strong>Terminal</strong><span>Escribir comandos, sin reloj</span></li>
+                <li><strong>Peleas</strong><span>Joystick y botón DASH para esquivar; tres botones para el riff</span></li>
               </>
             ) : (
               <>
                 <li><strong>WASD / Flechas</strong><span>Caminar</span></li>
                 <li><strong>E · Enter · Espacio</strong><span>Interactuar y avanzar textos</span></li>
-                <li><strong>J</strong><span>Diario de misiones</span></li>
+                <li><strong>J</strong><span>Cuaderno de comandos</span></li>
                 <li><strong>I</strong><span>Inventario</span></li>
                 <li><strong>K</strong><span>Registro de descubrimientos</span></li>
                 <li><strong>P</strong><span>Guardar y cargar</span></li>
                 <li><strong>ESC</strong><span>Pausa y configuración</span></li>
-                <li><strong>En combate</strong><span>Escribir comandos y esquivar con WASD</span></li>
+                <li><strong>Terminal</strong><span>Escribir comandos, sin reloj</span></li>
+                <li><strong>Peleas</strong><span>WASD y Espacio (dash) para esquivar; J K L para el riff</span></li>
               </>
             )}
           </ul>
@@ -118,9 +104,26 @@ export default function App() {
   const [screen, setScreen] = useState("title");
   const [settings, setSettings] = useState(loadSettings);
   const [panel, setPanel] = useState(null);
-  const [endingId, setEndingId] = useState("ambiguo");
+  const [endingId, setEndingId] = useState("dejar");
   const [continueAvailable, setContinueAvailable] = useState(() => hasSave());
   const isTouch = useIsTouch();
+
+  useEffect(() => {
+    audio.setVolume(settings.volume);
+  }, [settings.volume]);
+
+  // El título tiene su tema; el navegador recién lo deja sonar tras un gesto.
+  useEffect(() => {
+    if (screen === "play") return undefined;
+    audio.playSong("titulo");
+    const wake = () => audio.unlock();
+    window.addEventListener("pointerdown", wake);
+    window.addEventListener("keydown", wake);
+    return () => {
+      window.removeEventListener("pointerdown", wake);
+      window.removeEventListener("keydown", wake);
+    };
+  }, [screen]);
 
   const changeSettings = useCallback((next) => {
     setSettings(next);
@@ -173,7 +176,7 @@ export default function App() {
     setScreen("ending");
   }, []);
 
-  const ending = ENDINGS[endingId] ?? ENDINGS.ambiguo;
+  const ending = ENDINGS[endingId] ?? ENDINGS.dejar;
 
   return (
     <main className={`game-shell${isTouch ? " is-touch" : ""}`}>
@@ -193,11 +196,11 @@ export default function App() {
           {screen === "title" && (
             <div className="screen-overlay title-screen" data-start-screen="true">
               <div className="title-content">
-                <p className="screen-eyebrow">Una aventura sobre decidir</p>
+                <p className="screen-eyebrow">Una aventura sobre decidir · Capítulo 1</p>
                 <h1>VACIAMIENTO</h1>
                 <p className="title-tagline">
-                  En una cota donde todo funciona, nadie recuerda haber elegido nada.
-                  Seguí una factura duplicada hasta la voz que decide por todos.
+                  Tu hermana contesta todos tus mensajes. Hace tres meses que no es ella.
+                  Buscala con la única herramienta que no decide por vos: la terminal.
                 </p>
                 <div className="title-buttons">
                   <button type="button" className="screen-button primary" onClick={startNew}>Nueva partida</button>

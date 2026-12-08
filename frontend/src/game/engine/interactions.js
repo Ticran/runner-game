@@ -73,7 +73,7 @@ const HANDLERS = {
     return true;
   },
 
-  combat: (target, action, ctx) => {
+  terminal: (target, action, ctx) => {
     if (action.message) ctx.pending.messages.push(action.message);
     return true;
   },

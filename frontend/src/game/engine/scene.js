@@ -44,7 +44,7 @@ export function defineScene(raw) {
       mood: raw.visual?.mood ?? "warm",
       label: raw.visual?.label ?? "",
       lamps: raw.visual?.lamps ?? [],
-      signs: raw.visual?.signs ?? [],
+      outdoor: Boolean(raw.visual?.outdoor),
     },
   };
 }
